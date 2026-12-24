@@ -1,0 +1,7 @@
+[build]
+  publish = "docs"
+
+[[headers]]
+  for = "/data/latest.json"
+  [headers.values]
+    Cache-Control = "no-store, must-revalidate"
