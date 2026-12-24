@@ -4,4 +4,4 @@
 [[headers]]
   for = "/data/latest.json"
   [headers.values]
-    Cache-Control = "no-store, must-revalidate"
+    Cache-Control = "no-store, no-cache, must-revalidate, max-age=0"
