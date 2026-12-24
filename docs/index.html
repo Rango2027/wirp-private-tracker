@@ -69,7 +69,7 @@
     </div>
   </div>
   <script>
-    const RAW_JSON_URL = "https://raw.githubusercontent.com/Rango2027/wirp-private-tracker/main/docs/data/latest.json";
+    const LIVE_STORE_URL = "https://wirp-live-store.<subdomain>.workers.dev";
     const LOCAL_JSON_URL = "./data/latest.json";
 
     let state = null;
@@ -189,8 +189,8 @@
 
     async function loadLatest() {
       try {
-        state = await fetchJson(RAW_JSON_URL);
-        render("GH-RAW");
+        state = await fetchJson(LIVE_STORE_URL);
+        render("LIVE-STORE");
       } catch (_) {
         try {
           state = await fetchJson(LOCAL_JSON_URL);
