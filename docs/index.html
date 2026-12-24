@@ -69,7 +69,7 @@
     </div>
   </div>
   <script>
-    const LIVE_STORE_URL = "https://wirp-live-store.<subdomain>.workers.dev";
+    const LIVE_STORE_URL = "https://wirp-live-store.jinko-rango.workers.dev/";
     const LOCAL_JSON_URL = "./data/latest.json";
 
     let state = null;
@@ -194,7 +194,7 @@
       } catch (_) {
         try {
           state = await fetchJson(LOCAL_JSON_URL);
-          render("NETLIFY-LOCAL");
+          render("LOCAL");
         } catch (e) {
           document.getElementById("meta").textContent = `FETCH ERROR: ${e.message}`;
         }
