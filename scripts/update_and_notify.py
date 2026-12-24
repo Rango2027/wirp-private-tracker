@@ -14,38 +14,66 @@ import yfinance as yf
 TEHRAN_TZ = pytz.timezone("Asia/Tehran")
 STATE_PATH = "docs/data/state.json"
 
-# در صورت نیاز تیکرها را با قراردادهای فعال خودت تنظیم کن
 CONTRACTS: List[Tuple[str, str]] = [
-    ("ZQ=F", "FRONT"),
+    ("ZQF27.CBT", "JAN 27"),
+    ("ZQG27.CBT", "FEB 27"),
     ("ZQH27.CBT", "MAR 27"),
+    ("ZQJ27.CBT", "APR 27"),
     ("ZQK27.CBT", "MAY 27"),
     ("ZQM27.CBT", "JUN 27"),
     ("ZQN27.CBT", "JUL 27"),
+    ("ZQQ27.CBT", "AUG 27"),
     ("ZQU27.CBT", "SEP 27"),
     ("ZQV27.CBT", "OCT 27"),
+    ("ZQX27.CBT", "NOV 27"),
     ("ZQZ27.CBT", "DEC 27"),
 ]
 
 
-def fetch_close_series(ticker: str) -> List[float]:
-    hist = yf.Ticker(ticker).history(period="6mo", interval="1d")
-    if hist is None or hist.empty or "Close" not in hist:
-        return []
-    closes = hist["Close"].dropna().astype(float).tolist()
-    return [100.0 - c for c in closes]
+def fetch_series_with_dates(ticker: str) -> Tuple[List[str], List[float]]:
+    try:
+        hist = yf.Ticker(ticker).history(period="6mo", interval="1d")
+        if hist is None or hist.empty or "Close" not in hist:
+            return [], []
+        closes = hist["Close"].dropna()
+        dates = [idx.strftime("%Y-%m-%d") for idx in closes.index]
+        vals = [100.0 - float(v) for v in closes.tolist()]
+        return dates, vals
+    except Exception:
+        return [], []
 
 
-def pick_lookback(series: List[float], days_back: int) -> Optional[float]:
-    if not series:
-        return None
-    if len(series) <= days_back:
-        return round(series[0], 3)
-    return round(series[-(days_back + 1)], 3)
+def pick_lookback(dates: List[str], vals: List[float], days_back: int) -> Tuple[Optional[str], Optional[float]]:
+    if not vals:
+        return None, None
+    if len(vals) <= days_back:
+        return dates[0], round(vals[0], 3)
+    idx = -(days_back + 1)
+    return dates[idx], round(vals[idx], 3)
+
+
+def fetch_effr() -> Tuple[Optional[float], Optional[str]]:
+    try:
+        resp = requests.get(
+            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF",
+            timeout=15,
+        )
+        resp.raise_for_status()
+        lines = [ln.strip() for ln in resp.text.splitlines() if ln.strip()]
+        for ln in reversed(lines[1:]):
+            parts = ln.split(",")
+            if len(parts) == 2 and parts[1] not in ("", "."):
+                return round(float(parts[1]), 2), parts[0]
+    except Exception:
+        pass
+    return None, None
 
 
 def build_payload() -> Tuple[Dict, str]:
     now_tehran = datetime.now(TEHRAN_TZ)
-    updated_str = now_tehran.strftime("%Y-%m-%d %H:%M:%S Tehran")
+    now_utc = datetime.now(timezone.utc)
+    updated_tehran = now_tehran.strftime("%Y-%m-%d %H:%M:%S Tehran")
+    updated_utc = now_utc.strftime("%Y-%m-%d %H:%M UTC")
 
     labels: List[str] = []
     live_vals: List[Optional[float]] = []
@@ -59,27 +87,34 @@ def build_payload() -> Tuple[Dict, str]:
     bps_1m: List[Optional[float]] = []
     bps_3m: List[Optional[float]] = []
 
+    curve_dates: Dict[str, Optional[str]] = {"LIVE": None, "1D": None, "1W": None, "1M": None, "3M": None}
+
     for ticker, label in CONTRACTS:
-        series = fetch_close_series(ticker)
+        dates, vals = fetch_series_with_dates(ticker)
         labels.append(label)
 
-        if not series:
-            live_vals.append(None)
-            d1_vals.append(None)
-            w1_vals.append(None)
-            m1_vals.append(None)
-            m3_vals.append(None)
-            bps_1d.append(None)
-            bps_1w.append(None)
-            bps_1m.append(None)
-            bps_3m.append(None)
+        if not vals:
+            for arr in (live_vals, d1_vals, w1_vals, m1_vals, m3_vals, bps_1d, bps_1w, bps_1m, bps_3m):
+                arr.append(None)
             continue
 
-        live = round(series[-1], 3)
-        v_1d = pick_lookback(series, 1)
-        v_1w = pick_lookback(series, 5)
-        v_1m = pick_lookback(series, 21)
-        v_3m = pick_lookback(series, 63)
+        live = round(vals[-1], 3)
+        if curve_dates["LIVE"] is None:
+            curve_dates["LIVE"] = dates[-1]
+
+        d_1d, v_1d = pick_lookback(dates, vals, 1)
+        d_1w, v_1w = pick_lookback(dates, vals, 5)
+        d_1m, v_1m = pick_lookback(dates, vals, 21)
+        d_3m, v_3m = pick_lookback(dates, vals, 63)
+
+        if curve_dates["1D"] is None:
+            curve_dates["1D"] = d_1d
+        if curve_dates["1W"] is None:
+            curve_dates["1W"] = d_1w
+        if curve_dates["1M"] is None:
+            curve_dates["1M"] = d_1m
+        if curve_dates["3M"] is None:
+            curve_dates["3M"] = d_3m
 
         live_vals.append(live)
         d1_vals.append(v_1d)
@@ -92,10 +127,15 @@ def build_payload() -> Tuple[Dict, str]:
         bps_1m.append(round((live - v_1m) * 100, 1) if v_1m is not None else None)
         bps_3m.append(round((live - v_3m) * 100, 1) if v_3m is not None else None)
 
+    effr_val, effr_date = fetch_effr()
+
     payload = {
         "meta": {
-            "updated_tehran": updated_str,
-            "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "updated_tehran": updated_tehran,
+            "updated_utc": updated_utc,
+            "effr": effr_val,
+            "effr_date": effr_date,
+            "curve_dates": curve_dates,
         },
         "labels": labels,
         "curves": [
@@ -121,7 +161,6 @@ def build_payload() -> Tuple[Dict, str]:
     fingerprint = hashlib.sha256(
         json.dumps(fingerprint_obj, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
-
     return payload, fingerprint
 
 
