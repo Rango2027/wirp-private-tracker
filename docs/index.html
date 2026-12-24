@@ -3,26 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <title>WIRP — United States Fed Funds Futures</title>
+  <title>WIRP &lt;GO&gt; Terminal</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
     :root {
       --bg: #000000;
-      --panel: #050505;
-      --hdr-bg: #26292e;
-      --border: #2a2d32;
-      --grid: #1c1f24;
-      --orange: #FF9F1C;
+      --panel: #0a0a0a;
+      --hdr: #121212;
+      --hdr-bbg: #26292e;
+      --border: #262626;
+      --orange: #FB8B1E;
+      --orange-bbg: #FF9F1C;
       --orange-bar: #FF9914;
       --blue-line: #1E90FF;
-      --text: #E6EAF0;
-      --muted: #9AA0A6;
-      --white: #FFFFFF;
+      --yellow: #FFD600;
+      --text: #F0F0F0;
+      --muted: #8C8C8C;
+      --green: #00E676;
+      --red: #FF3B30;
       --input-bg: #9E9B95;
       --input-text: #111111;
       --mono: ui-monospace, "SF Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
     }
-    *, *::before, *::after { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
       padding: 0;
@@ -32,32 +37,238 @@
       font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
     }
-    .shell {
+
+    /* Global Top Bar with Hamburger + Camera */
+    .global-topbar {
+      background: var(--orange);
+      color: #000;
+      padding: 6px 10px;
+      font-weight: 800;
+      font-size: 12.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      border-bottom: 1px solid #000;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .topbar-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: 0.2px;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      background: #000;
+      color: var(--orange);
+      border: 1px solid #000;
+      width: 30px;
+      height: 28px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn:hover {
+      background: #1c1c1c;
+      color: var(--yellow);
+    }
+    .icon-btn svg {
+      width: 17px;
+      height: 17px;
+      display: block;
+    }
+    .effr-pill {
+      font-size: 11px;
+      font-weight: 800;
+      color: #000;
+      white-space: nowrap;
+    }
+
+    /* Bloomberg Slide-out Drawer Menu */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 1200;
+      display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 265px;
+      max-width: 82vw;
+      background: #080808;
+      border-right: 2px solid var(--orange);
+      z-index: 1201;
+      transform: translateX(-100%);
+      transition: transform 0.18s ease-out;
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-hdr {
+      background: var(--orange);
+      color: #000;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .drawer-close {
+      background: #000;
+      color: var(--orange);
+      border: none;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 12px;
+      padding: 2px 7px;
+      cursor: pointer;
+    }
+    .drawer-nav {
+      display: grid;
+      padding: 8px 0;
+    }
+    .drawer-item {
+      background: transparent;
+      color: var(--text);
+      border: none;
+      border-left: 3px solid transparent;
+      border-bottom: 1px solid #181818;
+      padding: 12px 14px;
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .drawer-item:hover {
+      background: #141414;
+      color: var(--yellow);
+    }
+    .drawer-item.active {
+      background: #1a1408;
+      color: var(--orange);
+      border-left-color: var(--orange);
+    }
+    .drawer-tag {
+      font-size: 9.5px;
+      color: var(--muted);
+    }
+    .drawer-footer {
+      margin-top: auto;
+      padding: 10px 14px;
+      border-top: 1px solid #1e1e1e;
+      font-size: 10px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* Views */
+    .view-page { display: none; }
+    .view-page.active { display: block; }
+
+    /* Shared Buttons */
+    button.term-btn {
+      background: #141414;
+      color: var(--text);
+      border: 1px solid #383838;
+      padding: 4px 9px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.term-btn:hover { border-color: var(--orange); color: var(--yellow); }
+
+    /* ================= PAGE 1: WIRP ================= */
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 8px; display: grid; gap: 8px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); }
+    .subbar {
+      padding: 6px 10px; background: var(--hdr); border-bottom: 1px solid var(--border);
+      font-size: 10.5px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center;
+    }
+    .subbar strong { color: var(--yellow); font-weight: 700; }
+    .actions { display: flex; gap: 6px; align-items: center; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 10px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+      border: 1px solid #333; background: #101010; font-size: 10px; font-weight: 700; cursor: pointer; user-select: none;
+    }
+    .chip.selected { box-shadow: inset 0 0 0 1px var(--yellow); background: #1a180d; }
+    .dot { width: 7px; height: 7px; display: inline-block; }
+    .inspector { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); }
+    @media (min-width: 640px) { .inspector { grid-template-columns: repeat(4, 1fr); } }
+    .ins-cell { background: var(--panel); padding: 7px 10px; display: flex; flex-direction: column; gap: 2px; }
+    .ins-label { font-size: 9px; color: var(--muted); letter-spacing: 0.4px; }
+    .ins-val { font-size: 13px; font-weight: 800; }
+    .yellow { color: var(--yellow); } .pos { color: var(--green); } .neg { color: var(--red); }
+    .chart-box { position: relative; height: 345px; padding: 8px 10px 6px; }
+    .bps-head {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      padding: 6px 10px 0; font-size: 10px; font-weight: 700;
+    }
+    .bps-item {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+      border: 1px solid #333; background: #101010; cursor: pointer; user-select: none;
+    }
+    .bps-item.selected { box-shadow: inset 0 0 0 1px var(--yellow); background: #1a180d; }
+    .bps-swatch { width: 18px; height: 8px; display: inline-block; }
+    .chart-box-sm { position: relative; height: 175px; padding: 4px 10px 8px; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.wirp-tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
+    table.wirp-tbl th, table.wirp-tbl td { padding: 7px 9px; border-bottom: 1px solid #1b1b1b; text-align: right; white-space: nowrap; }
+    table.wirp-tbl th { background: #121212; color: var(--muted); font-weight: 700; position: sticky; top: 0; }
+    table.wirp-tbl th:first-child, table.wirp-tbl td:first-child { position: sticky; left: 0; background: #0b0b0b; text-align: left; color: var(--yellow); z-index: 2; }
+    table.wirp-tbl tbody tr:hover td { background: #151515; }
+    table.wirp-tbl tbody tr:hover td:first-child { background: #1b1b1b; }
+
+    /* ================= PAGE 2: FED FUNDS FUTURES ================= */
+    .fff-shell {
       max-width: 1120px;
       margin: 0 auto;
       padding: 8px 10px 14px;
       display: grid;
       gap: 10px;
     }
-
-    /* Top override bar */
     .override-row {
       display: flex;
       justify-content: flex-end;
       align-items: center;
       gap: 8px;
       font-size: 13px;
-      color: var(--orange);
+      color: var(--orange-bbg);
       font-weight: 700;
     }
     .override-row input[type="checkbox"] {
-      accent-color: var(--orange);
+      accent-color: var(--orange-bbg);
       width: 13px;
       height: 13px;
       cursor: pointer;
     }
-
-    /* Two-column Bloomberg header */
     .meta-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -65,13 +276,8 @@
       align-items: center;
       font-size: 13.5px;
     }
-    @media (max-width: 720px) {
-      .meta-grid { grid-template-columns: 1fr; }
-    }
-    .meta-col {
-      display: grid;
-      gap: 5px;
-    }
+    @media (max-width: 720px) { .meta-grid { grid-template-columns: 1fr; } }
+    .meta-col { display: grid; gap: 5px; }
     .meta-line {
       display: grid;
       grid-template-columns: 170px 1fr;
@@ -81,28 +287,16 @@
     .meta-line.title-line {
       grid-template-columns: 1fr;
       font-weight: 700;
-      color: var(--orange);
+      color: var(--orange-bbg);
       font-size: 14px;
       letter-spacing: 0.2px;
     }
-    .meta-label {
-      color: var(--orange);
-      font-weight: 600;
-    }
-    .meta-value {
-      color: var(--white);
-      font-weight: 700;
-    }
-    .bbg-field {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      width: 100%;
-      max-width: 220px;
-    }
+    .meta-label { color: var(--orange-bbg); font-weight: 600; }
+    .meta-value { color: #FFFFFF; font-weight: 700; }
+    .bbg-field { display: inline-flex; align-items: center; gap: 6px; width: 100%; max-width: 220px; }
     .bbg-select, .bbg-input {
       width: 100%;
-      background: var(--orange);
+      background: var(--orange-bbg);
       color: #000;
       border: 1px solid #d48212;
       padding: 2px 6px;
@@ -117,12 +311,7 @@
       border-color: #777;
       text-align: right;
     }
-    .bbg-input:disabled {
-      opacity: 0.95;
-      cursor: default;
-    }
-
-    /* Quick timeframe selector bar */
+    .bbg-input:disabled { opacity: 0.95; cursor: default; }
     .tf-bar {
       display: flex;
       flex-wrap: wrap;
@@ -133,16 +322,12 @@
       border-top: 1px solid #1d1f22;
       border-bottom: 1px solid #1d1f22;
       font-size: 11px;
-      color: var(--muted);
+      color: #9AA0A6;
     }
-    .tf-btns {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
+    .tf-btns { display: flex; flex-wrap: wrap; gap: 6px; }
     .tf-btn {
       background: #141619;
-      color: var(--text);
+      color: #E6EAF0;
       border: 1px solid #35383e;
       padding: 4px 10px;
       font-family: var(--mono);
@@ -150,32 +335,19 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .tf-btn:hover { border-color: var(--orange); color: var(--orange); }
-    .tf-btn.active {
-      background: var(--orange);
-      color: #000;
-      border-color: var(--orange);
-    }
-    .status-tag {
-      color: var(--muted);
-      font-size: 10.5px;
-    }
-    .status-tag strong { color: var(--orange); }
-
-    /* Bloomberg Table */
-    .table-wrap {
+    .tf-btn:hover { border-color: var(--orange-bbg); color: var(--orange-bbg); }
+    .tf-btn.active { background: var(--orange-bbg); color: #000; border-color: var(--orange-bbg); }
+    .status-tag { color: #9AA0A6; font-size: 10.5px; }
+    .status-tag strong { color: var(--orange-bbg); }
+    .fff-table-wrap {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
+      border-top: 1px solid #2a2d32;
+      border-bottom: 1px solid #2a2d32;
     }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13.5px;
-    }
-    thead th {
-      background: var(--hdr-bg);
+    table.fff-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table.fff-tbl thead th {
+      background: var(--hdr-bbg);
       color: #E8EAED;
       font-weight: 700;
       padding: 5px 10px;
@@ -184,8 +356,8 @@
       text-align: right;
       white-space: nowrap;
     }
-    thead th:first-child { text-align: center; }
-    tbody td {
+    table.fff-tbl thead th:first-child { text-align: center; }
+    table.fff-tbl tbody td {
       padding: 4px 10px;
       border-bottom: 1px solid #141619;
       border-right: 1px solid #1f2226;
@@ -193,47 +365,36 @@
       white-space: nowrap;
       color: #E6EAF0;
     }
-    tbody tr:hover td { background: #14171c; }
-    tbody td:first-child {
-      text-align: center;
-      color: var(--orange);
-      font-weight: 700;
-    }
-    tbody td.pos { color: #9ED6FF; }
-    tbody td.neg { color: #FF8A80; }
-    tbody td.muted { color: #C7CCD1; }
+    table.fff-tbl tbody tr:hover td { background: #14171c; }
+    table.fff-tbl tbody td:first-child { text-align: center; color: var(--orange-bbg); font-weight: 700; }
+    table.fff-tbl tbody td.pos-b { color: #9ED6FF; }
+    table.fff-tbl tbody td.neg-b { color: #FF8A80; }
+    table.fff-tbl tbody td.muted-b { color: #C7CCD1; }
 
-    /* Chart Panel */
-    .chart-panel {
+    .fff-chart-panel {
       background: var(--bg);
       border-top: 1px solid #2c2f34;
       padding-top: 6px;
     }
-    .chart-panel.maximized {
+    .fff-chart-panel.maximized {
       position: fixed;
       inset: 0;
-      z-index: 9999;
+      z-index: 1500;
       padding: 14px;
       display: flex;
       flex-direction: column;
       background: #000;
     }
-    .chart-panel.maximized .chart-box {
-      flex: 1;
-      height: auto;
-    }
-    .chart-head {
+    .fff-chart-panel.maximized .fff-chart-box { flex: 1; height: auto; }
+    .fff-chart-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
       margin-bottom: 6px;
     }
-    .chart-title {
-      font-size: 14px;
-      font-weight: 700;
-      color: #E2E6EA;
-    }
+    .fff-chart-title { font-size: 14px; font-weight: 700; color: #E2E6EA; }
+    .fff-chart-actions { display: flex; align-items: center; gap: 6px; }
     .max-btn {
       background: #3a3d42;
       color: #FFFFFF;
@@ -245,11 +406,21 @@
       cursor: pointer;
     }
     .max-btn:hover { background: #4c5057; }
-    .chart-box {
-      position: relative;
-      height: 360px;
-      width: 100%;
+    .fff-cam-btn {
+      background: #222;
+      color: var(--orange-bbg);
+      border: 1px solid #555960;
+      width: 28px;
+      height: 24px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
     }
+    .fff-cam-btn:hover { background: #333; color: var(--yellow); }
+    .fff-cam-btn svg { width: 14px; height: 14px; display: block; }
+    .fff-chart-box { position: relative; height: 360px; width: 100%; }
     .chart-legend {
       display: flex;
       flex-wrap: wrap;
@@ -258,116 +429,577 @@
       color: #D6DAE0;
       padding: 6px 4px 0;
     }
-    .leg-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+    .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+    .leg-sq { width: 10px; height: 10px; display: inline-block; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: #141414;
+      color: var(--yellow);
+      border: 1px solid var(--orange);
+      padding: 8px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      z-index: 2000;
+      display: none;
     }
-    .leg-sq {
-      width: 10px;
-      height: 10px;
-      display: inline-block;
-    }
+    .toast.show { display: block; }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <div class="override-row">
-      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-        <input type="checkbox" id="overrideToggle" />
-        <span>Enable Overrides</span>
-      </label>
+  <!-- Global Bloomberg Topbar -->
+  <div class="global-topbar">
+    <div class="topbar-left">
+      <button class="icon-btn" id="menuBtn" title="Menu" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+      <span class="topbar-title" id="topbarTitle">WIRP &lt;GO&gt; ZQ IMPLIED RATE (100 - ZQ)</span>
     </div>
-
-    <div class="meta-grid">
-      <div class="meta-col">
-        <div class="meta-line title-line">Region: United States &raquo;</div>
-        <div class="meta-line">
-          <span class="meta-label">Target Rate</span>
-          <span class="meta-value" id="targetRateVal">-</span>
-        </div>
-        <div class="meta-line">
-          <span class="meta-label">Effective Rate</span>
-          <span class="meta-value" id="effectiveRateVal">-</span>
-        </div>
-      </div>
-
-      <div class="meta-col">
-        <div class="meta-line title-line">Instrument: Fed Funds Futures &raquo;</div>
-        <div class="meta-line">
-          <span class="meta-label">Pricing Date</span>
-          <div class="bbg-field">
-            <select id="pricingDateSelect" class="bbg-select" aria-label="Pricing Date">
-              <option value="LIVE">LIVE</option>
-              <option value="1W">1W AGO</option>
-              <option value="1M">1M AGO</option>
-              <option value="3M">3M AGO</option>
-            </select>
-          </div>
-        </div>
-        <div class="meta-line">
-          <span class="meta-label">Cur. Imp. O/N Rate</span>
-          <div class="bbg-field">
-            <input id="curImpInput" class="bbg-input gray" type="text" value="-" disabled />
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="tf-bar">
-      <div class="tf-btns" id="tfBtns">
-        <button class="tf-btn active" data-tf="LIVE">LIVE</button>
-        <button class="tf-btn" data-tf="1W">1W AGO</button>
-        <button class="tf-btn" data-tf="1M">1M AGO</button>
-        <button class="tf-btn" data-tf="3M">3M AGO</button>
-        <button class="tf-btn" id="refreshBtn">REFRESH</button>
-      </div>
-      <div class="status-tag" id="statusTag">LOADING...</div>
-    </div>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Meeting</th>
-            <th>#Hikes/Cuts</th>
-            <th>%Hike/Cut</th>
-            <th>Imp. Rate &Delta;</th>
-            <th>Implied Rate</th>
-            <th>A.R.M.</th>
-          </tr>
-        </thead>
-        <tbody id="tbody"></tbody>
-      </table>
-    </div>
-
-    <div class="chart-panel" id="chartPanel">
-      <div class="chart-head">
-        <div class="chart-title">Implied Overnight Rate &amp; Number of Hikes/Cuts</div>
-        <button class="max-btn" id="maxBtn">Maximize</button>
-      </div>
-      <div class="chart-box">
-        <canvas id="wirpChart"></canvas>
-      </div>
-      <div class="chart-legend">
-        <span class="leg-item"><span class="leg-sq" style="background:var(--blue-line)"></span>Implied Overnight Rate (%)</span>
-        <span class="leg-item"><span class="leg-sq" style="background:var(--orange-bar)"></span>Number of Hikes/Cuts Priced In</span>
-      </div>
+    <div class="topbar-right">
+      <span class="effr-pill" id="effrBadge">EFFR: -</span>
+      <button class="icon-btn" id="globalCaptureBtn" title="Capture &amp; Share Screenshot" aria-label="Capture screenshot">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+      </button>
     </div>
   </div>
+
+  <!-- Slide-out Drawer Menu -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer" aria-label="Navigation menu">
+    <div class="drawer-hdr">
+      <span>TERMINAL &lt;MENU&gt;</span>
+      <button class="drawer-close" id="drawerClose" aria-label="Close menu">X</button>
+    </div>
+    <nav class="drawer-nav">
+      <button class="drawer-item active" data-view="wirp">
+        <span>WIRP</span>
+        <span class="drawer-tag">100 - ZQ</span>
+      </button>
+      <button class="drawer-item" data-view="fff">
+        <span>Fed Funds Futures</span>
+        <span class="drawer-tag">US O/N</span>
+      </button>
+    </nav>
+    <div class="drawer-footer">
+      DATA: LIVE-STORE / KV<br />
+      THEME: TERMINAL BLACK
+    </div>
+  </aside>
+
+  <!-- ================= PAGE 1: WIRP ================= -->
+  <section id="view-wirp" class="view-page active">
+    <div class="wrap" id="capture-wirp">
+      <div class="panel">
+        <div class="subbar">
+          <span id="meta">FORMULA: 100 - ZQ Close | UPD: LOADING...</span>
+          <div class="actions">
+            <button class="term-btn" id="refreshBtn">REFRESH</button>
+            <button class="term-btn" id="resetZoom">RESET ZOOM</button>
+            <button class="term-btn" id="toggleAll">TOGGLE ALL</button>
+          </div>
+        </div>
+        <div class="chips" id="chips"></div>
+      </div>
+
+      <div class="inspector">
+        <div class="ins-cell"><span class="ins-label">CONTRACT</span><span class="ins-val yellow" id="insMat">-</span></div>
+        <div class="ins-cell"><span class="ins-label">LIVE IMPLIED</span><span class="ins-val" id="insLive">-</span></div>
+        <div class="ins-cell"><span class="ins-label">CHG VS 1W</span><span class="ins-val" id="ins1W">-</span></div>
+        <div class="ins-cell"><span class="ins-label">CHG VS 3M</span><span class="ins-val" id="ins3M">-</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="chart-box"><canvas id="curveChart"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <div class="bps-head" id="bpsLegend"></div>
+        <div class="chart-box-sm"><canvas id="bpsChart"></canvas></div>
+      </div>
+
+      <div class="panel table-wrap">
+        <table class="wirp-tbl">
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PAGE 2: FED FUNDS FUTURES ================= -->
+  <section id="view-fff" class="view-page">
+    <div class="fff-shell" id="capture-fff">
+      <div class="override-row">
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="overrideToggle" />
+          <span>Enable Overrides</span>
+        </label>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-col">
+          <div class="meta-line title-line">Region: United States &raquo;</div>
+          <div class="meta-line">
+            <span class="meta-label">Target Rate</span>
+            <span class="meta-value" id="targetRateVal">-</span>
+          </div>
+          <div class="meta-line">
+            <span class="meta-label">Effective Rate</span>
+            <span class="meta-value" id="effectiveRateVal">-</span>
+          </div>
+        </div>
+
+        <div class="meta-col">
+          <div class="meta-line title-line">Instrument: Fed Funds Futures &raquo;</div>
+          <div class="meta-line">
+            <span class="meta-label">Pricing Date</span>
+            <div class="bbg-field">
+              <select id="pricingDateSelect" class="bbg-select" aria-label="Pricing Date">
+                <option value="LIVE">LIVE</option>
+                <option value="1W">1W AGO</option>
+                <option value="1M">1M AGO</option>
+                <option value="3M">3M AGO</option>
+              </select>
+            </div>
+          </div>
+          <div class="meta-line">
+            <span class="meta-label">Cur. Imp. O/N Rate</span>
+            <div class="bbg-field">
+              <input id="curImpInput" class="bbg-input gray" type="text" value="-" disabled />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tf-bar">
+        <div class="tf-btns" id="tfBtns">
+          <button class="tf-btn active" data-tf="LIVE">LIVE</button>
+          <button class="tf-btn" data-tf="1W">1W AGO</button>
+          <button class="tf-btn" data-tf="1M">1M AGO</button>
+          <button class="tf-btn" data-tf="3M">3M AGO</button>
+          <button class="tf-btn" id="fffRefreshBtn">REFRESH</button>
+        </div>
+        <div class="status-tag" id="statusTag">LOADING...</div>
+      </div>
+
+      <div class="fff-table-wrap">
+        <table class="fff-tbl">
+          <thead>
+            <tr>
+              <th>Meeting</th>
+              <th>#Hikes/Cuts</th>
+              <th>%Hike/Cut</th>
+              <th>Imp. Rate &Delta;</th>
+              <th>Implied Rate</th>
+              <th>A.R.M.</th>
+            </tr>
+          </thead>
+          <tbody id="fffTbody"></tbody>
+        </table>
+      </div>
+
+      <div class="fff-chart-panel" id="fffChartPanel">
+        <div class="fff-chart-head">
+          <div class="fff-chart-title">Implied Overnight Rate &amp; Number of Hikes/Cuts</div>
+          <div class="fff-chart-actions">
+            <button class="fff-cam-btn" id="fffChartCaptureBtn" title="Capture &amp; Share" aria-label="Capture screenshot">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+            </button>
+            <button class="max-btn" id="maxBtn">Maximize</button>
+          </div>
+        </div>
+        <div class="fff-chart-box">
+          <canvas id="fffChart"></canvas>
+        </div>
+        <div class="chart-legend">
+          <span class="leg-item"><span class="leg-sq" style="background:var(--blue-line)"></span>Implied Overnight Rate (%)</span>
+          <span class="leg-item"><span class="leg-sq" style="background:var(--orange-bar)"></span>Number of Hikes/Cuts Priced In</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
 
   <script>
     const LIVE_STORE_URL = "https://wirp-live-store.jinko-rango.workers.dev/";
     const LOCAL_JSON_URL = "./data/latest.json";
     const ARM_STEP = 0.250;
 
-    let rawData = null;
-    let activeTf = "LIVE";
+    let state = null;
     let sourceLabel = "";
+    let activeView = "wirp";
+
+    // Drawer Controls
+    const drawer = document.getElementById("drawer");
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
+    function setDrawer(open) {
+      drawer.classList.toggle("open", open);
+      drawerBackdrop.classList.toggle("open", open);
+    }
+    document.getElementById("menuBtn").onclick = () => setDrawer(!drawer.classList.contains("open"));
+    document.getElementById("drawerClose").onclick = () => setDrawer(false);
+    drawerBackdrop.onclick = () => setDrawer(false);
+
+    function switchView(view) {
+      activeView = view;
+      document.querySelectorAll(".view-page").forEach(el => {
+        el.classList.toggle("active", el.id === `view-${view}`);
+      });
+      document.querySelectorAll(".drawer-item").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.view === view);
+      });
+      document.getElementById("topbarTitle").textContent =
+        view === "wirp"
+          ? "WIRP <GO> ZQ IMPLIED RATE (100 - ZQ)"
+          : "FED FUNDS FUTURES <GO> US O/N";
+      setDrawer(false);
+      setTimeout(() => {
+        if (view === "wirp") {
+          curveChart.resize();
+          bpsChart.resize();
+        } else {
+          fffChart.resize();
+        }
+      }, 50);
+    }
+
+    document.querySelectorAll(".drawer-item").forEach(btn => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+
+    // Toast helper
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    // Screenshot & Share helper
+    async function captureAndShare(targetEl, filenamePrefix) {
+      if (typeof html2canvas !== "function") {
+        showToast("CAPTURE LIB NOT LOADED");
+        return;
+      }
+      showToast("CAPTURING SCREENSHOT...");
+      try {
+        const canvas = await html2canvas(targetEl, {
+          backgroundColor: "#000000",
+          scale: Math.min(window.devicePixelRatio || 2, 2),
+          useCORS: true,
+          logging: false,
+          scrollY: -window.scrollY
+        });
+
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+        const fileName = `${filenamePrefix}_${stamp}.png`;
+
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("Blob creation failed");
+
+        const file = new File([blob], fileName, { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: fileName });
+            showToast("SHARED SUCCESSFULLY");
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") {
+              showToast("SHARE CANCELLED");
+              return;
+            }
+          }
+        }
+
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        showToast("SCREENSHOT DOWNLOADED");
+      } catch (e) {
+        showToast(`CAPTURE ERROR: ${e.message}`);
+      }
+    }
+
+    function captureActiveView() {
+      if (activeView === "fff") {
+        const panel = document.getElementById("fffChartPanel");
+        if (panel.classList.contains("maximized")) {
+          captureAndShare(panel, "FedFundsFutures_Chart");
+        } else {
+          captureAndShare(document.getElementById("capture-fff"), "FedFundsFutures");
+        }
+      } else {
+        captureAndShare(document.getElementById("capture-wirp"), "WIRP");
+      }
+    }
+    document.getElementById("globalCaptureBtn").onclick = captureActiveView;
+    document.getElementById("fffChartCaptureBtn").onclick = () => {
+      const panel = document.getElementById("fffChartPanel");
+      if (panel.classList.contains("maximized")) {
+        captureAndShare(panel, "FedFundsFutures_Chart");
+      } else {
+        captureAndShare(document.getElementById("capture-fff"), "FedFundsFutures");
+      }
+    };
+
+    // ================= WIRP STATE & CHARTS =================
+    const visibilityMap = { LIVE: true, "1D": true, "1W": true, "1M": true, "3M": true };
+    const bpsVisibilityMap = { "1D": true, "1W": true, "1M": true, "3M": true };
+    let selectedCurve = null;
+    let selectedBps = null;
+    const bpsPalette = { "1D": "#00BFFF", "1W": "#00E676", "1M": "#C792EA", "3M": "#FF5370" };
+
+    const curveChart = new Chart(document.getElementById("curveChart"), {
+      type: "line",
+      data: { labels: [], datasets: [] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        onClick(_, els) { if (els.length) updateInspector(els[0].index); },
+        onHover(_, els) { if (els.length) updateInspector(els[0].index); },
+        plugins: {
+          legend: { display: false },
+          zoom: {
+            pan: { enabled: true, mode: "xy" },
+            zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "xy" }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: "#D8D8D8", font: { family: "ui-monospace, monospace", size: 10 } },
+            grid: { color: "#191919" }
+          },
+          y: {
+            position: "right",
+            ticks: {
+              color: "#FB8B1E",
+              font: { family: "ui-monospace, monospace", size: 10 },
+              callback: v => Number(v).toFixed(2) + "%"
+            },
+            grid: { color: "#1c1c1c" }
+          }
+        }
+      }
+    });
+
+    const bpsChart = new Chart(document.getElementById("bpsChart"), {
+      type: "bar",
+      data: { labels: [], datasets: [] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            ticks: { color: "#D8D8D8", font: { family: "ui-monospace, monospace", size: 10 } },
+            grid: { color: "#141414" }
+          },
+          y: {
+            position: "right",
+            ticks: {
+              color: "#9A9A9A",
+              font: { family: "ui-monospace, monospace", size: 10 },
+              callback: v => (Number(v) === 0 ? "0 bps" : (Number(v) > 0 ? "+" : "") + Number(v) + " bps")
+            },
+            grid: {
+              color: ctx => (ctx.tick && ctx.tick.value === 0 ? "#4a4a4a" : "#1b1b1b")
+            }
+          }
+        }
+      }
+    });
+
+    function fmtRate(v) { return (v === null || v === undefined) ? "-" : Number(v).toFixed(3) + "%"; }
+    function fmtBps(v) { return (v === null || v === undefined) ? "-" : (Number(v) >= 0 ? "+" : "") + Number(v).toFixed(1); }
+
+    function extractDateTag(str) {
+      if (!str || typeof str !== "string") return "";
+      const m = str.match(/\d{4}-\d{2}-\d{2}/);
+      return m ? ` (${m[0]})` : "";
+    }
+
+    function updateInspector(idx = 0) {
+      if (!state || !state.curves?.length) return;
+      const live = state.curves[0]?.values?.[idx];
+      const b1w  = state.bps?.["1W"]?.[idx];
+      const b3m  = state.bps?.["3M"]?.[idx];
+
+      document.getElementById("insMat").textContent = state.labels?.[idx] ?? "-";
+      document.getElementById("insLive").textContent = fmtRate(live);
+
+      const el1w = document.getElementById("ins1W");
+      el1w.textContent = (b1w === null || b1w === undefined) ? "-" : fmtBps(b1w) + " bps";
+      el1w.className = "ins-val " + ((b1w ?? 0) >= 0 ? "pos" : "neg");
+
+      const el3m = document.getElementById("ins3M");
+      el3m.textContent = (b3m === null || b3m === undefined) ? "-" : fmtBps(b3m) + " bps";
+      el3m.className = "ins-val " + ((b3m ?? 0) >= 0 ? "pos" : "neg");
+    }
+
+    function soloSelectMap(map, keys, activeKey, currentSelected) {
+      if (currentSelected === activeKey) {
+        keys.forEach(k => map[k] = true);
+        return null;
+      }
+      keys.forEach(k => map[k] = (k === activeKey));
+      return activeKey;
+    }
+
+    function renderBpsLegend() {
+      const keys = ["1D", "1W", "1M", "3M"];
+      const container = document.getElementById("bpsLegend");
+      container.innerHTML = "";
+      keys.forEach(k => {
+        const vis = !!bpsVisibilityMap[k];
+        const isSel = selectedBps === k;
+        const el = document.createElement("div");
+        el.className = "bps-item" + (isSel ? " selected" : "");
+        el.style.color = bpsPalette[k];
+        el.style.opacity = vis ? "1" : "0.35";
+        el.style.borderColor = vis ? bpsPalette[k] : "#333";
+        el.title = "Click: toggle | Double-click or Shift+Click: select only";
+        el.innerHTML = `<span class="bps-swatch" style="background:${bpsPalette[k]}"></span><span>LIVE - ${k} (bps)</span>`;
+        el.onclick = (e) => {
+          if (e.shiftKey) {
+            selectedBps = soloSelectMap(bpsVisibilityMap, keys, k, selectedBps);
+          } else {
+            bpsVisibilityMap[k] = !bpsVisibilityMap[k];
+            if (selectedBps && !bpsVisibilityMap[selectedBps]) selectedBps = null;
+          }
+          renderWirp();
+        };
+        el.ondblclick = () => {
+          selectedBps = soloSelectMap(bpsVisibilityMap, keys, k, selectedBps);
+          renderWirp();
+        };
+        container.appendChild(el);
+      });
+    }
+
+    function renderWirp() {
+      if (!state) return;
+      const meta = state.meta || {};
+      const effrVal = meta.effr ?? state.effr ?? null;
+      const effrDate = meta.effr_date ? ` (${meta.effr_date})` : "";
+      document.getElementById("effrBadge").textContent =
+        effrVal !== null && effrVal !== undefined
+          ? `EFFR: ${Number(effrVal).toFixed(2)}%${effrDate}`
+          : "EFFR: -";
+
+      const updRaw = meta.updated_utc || meta.updated_tehran || "-";
+      const srcPart = sourceLabel ? ` | ${sourceLabel}` : "";
+      document.getElementById("meta").innerHTML =
+        `FORMULA: 100 - ZQ Close | UPD: <strong>${updRaw}</strong>${srcPart}`;
+
+      const dates = meta.curve_dates || {};
+      const curves = state.curves || [];
+      curveChart.data.labels = state.labels || [];
+      curveChart.data.datasets = curves.map((c, i) => {
+        const isSel = selectedCurve === c.short;
+        return {
+          label: c.name,
+          data: c.values,
+          hidden: !visibilityMap[c.short],
+          borderColor: c.color,
+          backgroundColor: c.color,
+          borderWidth: isSel ? 3.8 : (i === 0 ? 2.6 : 1.8),
+          pointRadius: isSel ? 4.5 : (i === 0 ? 3.2 : 2.5),
+          tension: 0.14,
+          spanGaps: true
+        };
+      });
+      curveChart.update("none");
+
+      const bpsKeys = ["1D", "1W", "1M", "3M"];
+      bpsChart.data.labels = state.labels || [];
+      bpsChart.data.datasets = bpsKeys.map(k => ({
+        label: `LIVE - ${k} (bps)`,
+        data: state.bps?.[k] || [],
+        hidden: !bpsVisibilityMap[k],
+        backgroundColor: bpsPalette[k],
+        borderColor: selectedBps === k ? "#FFD600" : bpsPalette[k],
+        borderWidth: selectedBps === k ? 1.5 : 0,
+        barPercentage: 0.92,
+        categoryPercentage: 0.72
+      }));
+      bpsChart.update("none");
+      renderBpsLegend();
+
+      const chips = document.getElementById("chips");
+      chips.innerHTML = "";
+      const curveKeys = curves.map(c => c.short);
+      curves.forEach(c => {
+        const vis = !!visibilityMap[c.short];
+        const isSel = selectedCurve === c.short;
+        const dateSuffix = dates[c.short] ? ` (${dates[c.short]})` : extractDateTag(meta.updated_utc);
+        const el = document.createElement("div");
+        el.className = "chip" + (isSel ? " selected" : "");
+        el.style.opacity = vis ? "1" : "0.35";
+        el.style.borderColor = vis ? c.color : "#333";
+        el.title = "Click: toggle | Double-click or Shift+Click: select only";
+        el.innerHTML = `<span class="dot" style="background:${c.color}"></span><span>${c.name}${dateSuffix}</span>`;
+        el.onclick = (e) => {
+          if (e.shiftKey) {
+            selectedCurve = soloSelectMap(visibilityMap, curveKeys, c.short, selectedCurve);
+          } else {
+            visibilityMap[c.short] = !visibilityMap[c.short];
+            if (selectedCurve && !visibilityMap[selectedCurve]) selectedCurve = null;
+          }
+          renderWirp();
+        };
+        el.ondblclick = () => {
+          selectedCurve = soloSelectMap(visibilityMap, curveKeys, c.short, selectedCurve);
+          renderWirp();
+        };
+        chips.appendChild(el);
+      });
+
+      document.getElementById("thead").innerHTML =
+        `<th>CONTRACT</th>` +
+        curves.map(c => `<th>${c.short} (%)</th>`).join("") +
+        `<th>1D bps</th><th>1W bps</th><th>1M bps</th><th>3M bps</th>`;
+
+      document.getElementById("tbody").innerHTML = (state.labels || []).map((lbl, i) => {
+        const rateCells = curves.map(c => `<td>${fmtRate(c.values?.[i])}</td>`).join("");
+        const bpsCells = bpsKeys.map(k => {
+          const val = state.bps?.[k]?.[i];
+          const cls = (val === null || val === undefined) ? "" : (val >= 0 ? "pos" : "neg");
+          return `<td class="${cls}">${fmtBps(val)}</td>`;
+        }).join("");
+        return `<tr><td>${lbl}</td>${rateCells}${bpsCells}</tr>`;
+      }).join("");
+
+      updateInspector(0);
+    }
+
+    // ================= FED FUNDS FUTURES STATE & CHART =================
+    let activeTf = "LIVE";
     let overrideEnabled = false;
     let manualBaseRate = null;
 
-    const chart = new Chart(document.getElementById("wirpChart"), {
+    const fffChart = new Chart(document.getElementById("fffChart"), {
       data: {
         labels: [],
         datasets: [
@@ -424,47 +1056,21 @@
         },
         scales: {
           x: {
-            ticks: {
-              color: "#D0D4DA",
-              font: { family: "ui-monospace, monospace", size: 10 },
-              maxRotation: 0,
-              autoSkip: true
-            },
-            grid: {
-              color: "#1a1d22",
-              drawTicks: true
-            }
+            ticks: { color: "#D0D4DA", font: { family: "ui-monospace, monospace", size: 10 }, maxRotation: 0, autoSkip: true },
+            grid: { color: "#1a1d22", drawTicks: true }
           },
           yLeft: {
             type: "linear",
             position: "left",
-            title: {
-              display: true,
-              text: "Implied Overnight Rate (%)",
-              color: "#D0D4DA",
-              font: { family: "ui-monospace, monospace", size: 11, weight: "bold" }
-            },
-            ticks: {
-              color: "#D0D4DA",
-              font: { family: "ui-monospace, monospace", size: 10.5 },
-              callback: v => Number(v).toFixed(1)
-            },
+            title: { display: true, text: "Implied Overnight Rate (%)", color: "#D0D4DA", font: { family: "ui-monospace, monospace", size: 11, weight: "bold" } },
+            ticks: { color: "#D0D4DA", font: { family: "ui-monospace, monospace", size: 10.5 }, callback: v => Number(v).toFixed(1) },
             grid: { color: "#1c1f24" }
           },
           yRight: {
             type: "linear",
             position: "right",
-            title: {
-              display: true,
-              text: "Number of Hikes/Cuts Priced In",
-              color: "#D0D4DA",
-              font: { family: "ui-monospace, monospace", size: 11, weight: "bold" }
-            },
-            ticks: {
-              color: "#D0D4DA",
-              font: { family: "ui-monospace, monospace", size: 10.5 },
-              callback: v => Number(v).toFixed(1)
-            },
+            title: { display: true, text: "Number of Hikes/Cuts Priced In", color: "#D0D4DA", font: { family: "ui-monospace, monospace", size: 11, weight: "bold" } },
+            ticks: { color: "#D0D4DA", font: { family: "ui-monospace, monospace", size: 10.5 }, callback: v => Number(v).toFixed(1) },
             grid: { drawOnChartArea: false }
           }
         }
@@ -474,25 +1080,20 @@
     function fmtNum(v, decimals = 3, signed = false) {
       if (v === null || v === undefined || Number.isNaN(Number(v))) return "-";
       const n = Number(v);
-      const prefix = signed && n >= 0 ? "+" : "";
-      return prefix + n.toFixed(decimals);
+      return (signed && n >= 0 ? "+" : "") + n.toFixed(decimals);
     }
-
     function fmtPct(v, signed = false) {
       if (v === null || v === undefined || Number.isNaN(Number(v))) return "-";
       const n = Number(v);
-      const prefix = signed && n >= 0 ? "+" : "";
-      return prefix + n.toFixed(1) + "%";
+      return (signed && n >= 0 ? "+" : "") + n.toFixed(1) + "%";
     }
-
     function getCurveByKey(key) {
-      if (!rawData || !Array.isArray(rawData.curves)) return null;
-      return rawData.curves.find(c => c.short === key) || rawData.curves[0] || null;
+      if (!state || !Array.isArray(state.curves)) return null;
+      return state.curves.find(c => c.short === key) || state.curves[0] || null;
     }
-
     function updatePricingDateOptions() {
       const select = document.getElementById("pricingDateSelect");
-      const dates = rawData?.meta?.curve_dates || {};
+      const dates = state?.meta?.curve_dates || {};
       const mapLabels = {
         LIVE: dates.LIVE ? `LIVE (${dates.LIVE})` : "LIVE",
         "1W": dates["1W"] ? `1W AGO (${dates["1W"]})` : "1W AGO",
@@ -504,60 +1105,43 @@
       });
     }
 
-    function render() {
-      if (!rawData) return;
-
+    function renderFff() {
+      if (!state) return;
       updatePricingDateOptions();
-      const meta = rawData.meta || {};
+      const meta = state.meta || {};
       const curve = getCurveByKey(activeTf);
-      const labels = rawData.labels || [];
+      const labels = state.labels || [];
       const values = curve ? (curve.values || []) : [];
 
-      const effrVal = meta.effr ?? rawData.effr ?? null;
+      const effrVal = meta.effr ?? state.effr ?? null;
       const firstValid = values.find(v => v !== null && v !== undefined) ?? null;
-
-      // Base O/N rate: manual override if enabled, else EFFR, else first implied rate
       const derivedBase = effrVal !== null ? Number(effrVal) : (firstValid !== null ? Number(firstValid) : 0);
       const baseRate = (overrideEnabled && manualBaseRate !== null && !Number.isNaN(manualBaseRate))
         ? manualBaseRate
         : derivedBase;
 
       const targetRate = meta.target_rate ?? (effrVal !== null ? Math.round((Number(effrVal) + 0.12) * 4) / 4 : null);
-
       document.getElementById("targetRateVal").textContent = targetRate !== null ? Number(targetRate).toFixed(2) : "-";
       document.getElementById("effectiveRateVal").textContent = effrVal !== null ? Number(effrVal).toFixed(2) : "-";
 
       const curImpInput = document.getElementById("curImpInput");
-      if (!overrideEnabled) {
-        curImpInput.value = Number(baseRate).toFixed(3);
-      }
+      if (!overrideEnabled) curImpInput.value = Number(baseRate).toFixed(3);
 
       const updStr = meta.updated_utc || meta.updated_tehran || "-";
       document.getElementById("statusTag").innerHTML =
         `UPD: <strong>${updStr}</strong>` + (sourceLabel ? ` | ${sourceLabel}` : "");
 
-      // Compute WIRP table rows
       const hikesSeries = [];
       const rateSeries = [];
       let prevHikes = 0;
 
-      const rowsHtml = labels.map((lbl, idx) => {
+      document.getElementById("fffTbody").innerHTML = labels.map((lbl, idx) => {
         const impRate = values[idx];
         if (impRate === null || impRate === undefined) {
           hikesSeries.push(null);
           rateSeries.push(null);
-          return `
-            <tr>
-              <td>${lbl}</td>
-              <td class="muted">-</td>
-              <td class="muted">-</td>
-              <td class="muted">-</td>
-              <td class="muted">-</td>
-              <td class="muted">${ARM_STEP.toFixed(3)}</td>
-            </tr>
-          `;
+          return `<tr><td>${lbl}</td><td class="muted-b">-</td><td class="muted-b">-</td><td class="muted-b">-</td><td class="muted-b">-</td><td class="muted-b">${ARM_STEP.toFixed(3)}</td></tr>`;
         }
-
         const r = Number(impRate);
         const delta = r - baseRate;
         const hikes = delta / ARM_STEP;
@@ -567,36 +1151,30 @@
         hikesSeries.push(hikes);
         rateSeries.push(r);
 
-        const clsH = hikes >= 0 ? "pos" : "neg";
-        const clsP = stepPct >= 0 ? "pos" : "neg";
-
         return `
           <tr>
             <td>${lbl}</td>
-            <td class="${clsH}">${fmtNum(hikes, 3, true)}</td>
-            <td class="${clsP}">${fmtPct(stepPct, true)}</td>
+            <td class="${hikes >= 0 ? "pos-b" : "neg-b"}">${fmtNum(hikes, 3, true)}</td>
+            <td class="${stepPct >= 0 ? "pos-b" : "neg-b"}">${fmtPct(stepPct, true)}</td>
             <td>${fmtNum(delta, 3, true)}</td>
             <td>${fmtNum(r, 3, false)}</td>
-            <td class="muted">${ARM_STEP.toFixed(3)}</td>
+            <td class="muted-b">${ARM_STEP.toFixed(3)}</td>
           </tr>
         `;
       }).join("");
 
-      document.getElementById("tbody").innerHTML = rowsHtml;
+      fffChart.data.labels = labels;
+      fffChart.data.datasets[0].data = hikesSeries;
+      fffChart.data.datasets[1].data = rateSeries;
+      fffChart.update("none");
 
-      // Update dual-axis chart
-      chart.data.labels = labels;
-      chart.data.datasets[0].data = hikesSeries;
-      chart.data.datasets[1].data = rateSeries;
-      chart.update("none");
-
-      // Sync active button
       document.querySelectorAll(".tf-btn[data-tf]").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.tf === activeTf);
       });
       document.getElementById("pricingDateSelect").value = activeTf;
     }
 
+    // Shared Fetcher
     async function fetchJson(url) {
       const sep = url.includes("?") ? "&" : "?";
       const res = await fetch(`${url}${sep}t=${Date.now()}`, { cache: "no-store" });
@@ -606,35 +1184,46 @@
 
     async function loadLatest() {
       try {
-        rawData = await fetchJson(LIVE_STORE_URL);
+        state = await fetchJson(LIVE_STORE_URL);
         sourceLabel = "LIVE-STORE";
-        render();
+        renderWirp();
+        renderFff();
       } catch (_) {
         try {
-          rawData = await fetchJson(LOCAL_JSON_URL);
+          state = await fetchJson(LOCAL_JSON_URL);
           sourceLabel = "LOCAL";
-          render();
+          renderWirp();
+          renderFff();
         } catch (e) {
+          document.getElementById("meta").textContent = `FETCH ERROR: ${e.message}`;
           document.getElementById("statusTag").textContent = `FETCH ERROR: ${e.message}`;
         }
       }
     }
 
-    // Event bindings
-    document.querySelectorAll(".tf-btn[data-tf]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        activeTf = btn.dataset.tf;
-        render();
-      });
-    });
+    // Bind WIRP events
+    document.getElementById("refreshBtn").onclick = loadLatest;
+    document.getElementById("resetZoom").onclick = () => curveChart.resetZoom();
+    document.getElementById("toggleAll").onclick = () => {
+      const curveAllVis = Object.values(visibilityMap).every(Boolean);
+      const bpsAllVis = Object.values(bpsVisibilityMap).every(Boolean);
+      const nextVis = !(curveAllVis && bpsAllVis);
+      Object.keys(visibilityMap).forEach(k => visibilityMap[k] = nextVis);
+      Object.keys(bpsVisibilityMap).forEach(k => bpsVisibilityMap[k] = nextVis);
+      selectedCurve = null;
+      selectedBps = null;
+      renderWirp();
+    };
 
+    // Bind Fed Funds Futures events
+    document.querySelectorAll(".tf-btn[data-tf]").forEach(btn => {
+      btn.addEventListener("click", () => { activeTf = btn.dataset.tf; renderFff(); });
+    });
     document.getElementById("pricingDateSelect").addEventListener("change", (e) => {
       activeTf = e.target.value;
-      render();
+      renderFff();
     });
-
-    document.getElementById("refreshBtn").addEventListener("click", loadLatest);
-
+    document.getElementById("fffRefreshBtn").addEventListener("click", loadLatest);
     document.getElementById("overrideToggle").addEventListener("change", (e) => {
       overrideEnabled = e.target.checked;
       const input = document.getElementById("curImpInput");
@@ -645,23 +1234,21 @@
       } else {
         manualBaseRate = null;
       }
-      render();
+      renderFff();
     });
-
     document.getElementById("curImpInput").addEventListener("input", (e) => {
       if (!overrideEnabled) return;
       const parsed = parseFloat(e.target.value);
       if (!Number.isNaN(parsed)) {
         manualBaseRate = parsed;
-        render();
+        renderFff();
       }
     });
-
     document.getElementById("maxBtn").addEventListener("click", () => {
-      const panel = document.getElementById("chartPanel");
+      const panel = document.getElementById("fffChartPanel");
       const isMax = panel.classList.toggle("maximized");
       document.getElementById("maxBtn").textContent = isMax ? "Minimize" : "Maximize";
-      setTimeout(() => chart.resize(), 60);
+      setTimeout(() => fffChart.resize(), 60);
     });
 
     loadLatest();
