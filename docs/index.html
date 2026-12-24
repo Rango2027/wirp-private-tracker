@@ -15,12 +15,18 @@
     }
     *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--mono); font-variant-numeric: tabular-nums; }
-    .topbar { background: var(--orange); color: #000; padding: 8px 12px; font-weight: 800; font-size: 13px; display: flex; justify-content: space-between; }
+    .topbar { background: var(--orange); color: #000; padding: 8px 12px; font-weight: 800; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .wrap { max-width: 1200px; margin: 0 auto; padding: 8px; display: grid; gap: 8px; }
     .panel { background: var(--panel); border: 1px solid var(--border); }
-    .subbar { padding: 7px 10px; background: var(--hdr); border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: center; }
+    .subbar { padding: 7px 10px; background: var(--hdr); border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
     .subbar strong { color: var(--yellow); }
-    button { background: #1a1a1a; color: var(--text); border: 1px solid #3a3a3a; padding: 6px 10px; font-family: var(--mono); font-size: 11px; font-weight: 700; cursor: pointer; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    select, button {
+      background: #1a1a1a; color: var(--text); border: 1px solid #3a3a3a;
+      padding: 6px 10px; font-family: var(--mono); font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    select { border-color: var(--orange); color: var(--yellow); direction: rtl; }
+    select:focus, button:focus { outline: 1px solid var(--orange); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
     .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid #333; background: #121212; font-size: 11px; font-weight: 700; cursor: pointer; }
     .dot { width: 8px; height: 8px; }
@@ -37,21 +43,32 @@
     th, td { padding: 8px 9px; border-bottom: 1px solid #1e1e1e; text-align: right; white-space: nowrap; }
     th { background: #141414; color: var(--orange); position: sticky; top: 0; }
     th:first-child, td:first-child { position: sticky; left: 0; background: #0d0d0d; text-align: left; color: var(--yellow); z-index: 2; }
+    .notice { padding: 8px 10px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); direction: rtl; }
   </style>
 </head>
 <body>
-  <div class="topbar"><span>WIRP &lt;GO&gt; IMPLIED RATE CURVE</span><span>100 - ZQ</span></div>
+  <div class="topbar">
+    <span id="topTitle">WIRP &lt;GO&gt; IMPLIED RATE CURVE</span>
+    <span id="topSub">100 - ZQ</span>
+  </div>
   <div class="wrap">
     <div class="panel">
       <div class="subbar">
         <span id="meta">LOADING...</span>
-        <div>
+        <div class="controls">
+          <select id="bankSelect" aria-label="Central Bank">
+            <option value="fed">۱. فدرال رزرو</option>
+            <option value="ecb">۲. ای‌سی‌بی</option>
+            <option value="boe">۳. بی او ای</option>
+            <option value="boj">۴. بی او جی</option>
+          </select>
           <button id="refreshBtn">REFRESH</button>
           <button id="resetZoom">RESET ZOOM</button>
           <button id="toggleAll">TOGGLE ALL</button>
         </div>
       </div>
       <div class="chips" id="chips"></div>
+      <div class="notice" id="bankNotice"></div>
     </div>
     <div class="inspector">
       <div class="ins-cell"><span class="ins-label">CONTRACT</span><span class="ins-val orange" id="insMat">-</span></div>
@@ -69,10 +86,20 @@
     </div>
   </div>
   <script>
-    const LIVE_STORE_URL = "https://wirp-live-store.<subdomain>.workers.dev";
+    const LIVE_STORE_URL = "https://wirp-live-store.jinko-rango.workers.dev/";
     const LOCAL_JSON_URL = "./data/latest.json";
 
-    let state = null;
+    const BANK_META = {
+      fed: { title: "FED WIRP <GO>", sub: "100 - ZQ",    note: "فدرال رزرو: منحنی سررسیدهای آتی نرخ بهره." },
+      ecb: { title: "ECB WIRP <GO>", sub: "ESTR / FWD",  note: "ای‌سی‌بی: فیدهای ESTR/EURIBOR در صورت وجود در منبع." },
+      boe: { title: "BOE WIRP <GO>", sub: "SONIA / FWD", note: "بی او ای: فیدهای SONIA/Short Sterling در صورت وجود در منبع." },
+      boj: { title: "BOJ WIRP <GO>", sub: "TONA / FWD",  note: "بی او جی: فیدهای TONA/JGB در صورت وجود در منبع." },
+    };
+
+    let rawDoc = null;
+    let activeBank = "fed";
+    let activeState = null;
+    let sourceLabel = "";
     const visibilityMap = { LIVE: true, "1D": true, "1W": true, "1M": true, "3M": true };
 
     const curveChart = new Chart(document.getElementById("curveChart"), {
@@ -110,28 +137,69 @@
     function fmtRate(v) { return (v === null || v === undefined) ? "-" : Number(v).toFixed(3) + "%"; }
     function fmtBps(v) { return (v === null || v === undefined) ? "-" : (Number(v) >= 0 ? "+" : "") + Number(v).toFixed(1); }
 
+    function resolveBankState(doc, code) {
+      if (!doc) return null;
+      if (doc.banks && doc.banks[code]) {
+        const b = doc.banks[code];
+        return {
+          meta: b.meta || doc.meta || {},
+          labels: b.labels || [],
+          curves: b.curves || [],
+          bps: b.bps || { "1D": [], "1W": [], "1M": [], "3M": [] },
+          statusNote: b.note || BANK_META[code].note,
+        };
+      }
+      if (code === "fed" && Array.isArray(doc.curves)) {
+        return {
+          meta: doc.meta || {},
+          labels: doc.labels || [],
+          curves: doc.curves || [],
+          bps: doc.bps || { "1D": [], "1W": [], "1M": [], "3M": [] },
+          statusNote: BANK_META.fed.note,
+        };
+      }
+      return {
+        meta: doc.meta || {},
+        labels: [],
+        curves: [],
+        bps: { "1D": [], "1W": [], "1M": [], "3M": [] },
+        statusNote: `${BANK_META[code].note} (هنوز داده‌ای برای این بانک در Worker ثبت نشده است.)`,
+      };
+    }
+
     function updateInspector(idx = 0) {
-      if (!state) return;
-      const live = state.curves[0].values[idx];
-      const b1w  = state.bps["1W"][idx];
-      const b3m  = state.bps["3M"][idx];
-      document.getElementById("insMat").textContent = state.labels[idx] ?? "-";
+      if (!activeState || !activeState.curves.length) {
+        ["insMat", "insLive", "ins1W", "ins3M"].forEach(id => document.getElementById(id).textContent = "-");
+        return;
+      }
+      const live = activeState.curves[0]?.values?.[idx];
+      const b1w  = activeState.bps?.["1W"]?.[idx];
+      const b3m  = activeState.bps?.["3M"]?.[idx];
+      document.getElementById("insMat").textContent = activeState.labels[idx] ?? "-";
       document.getElementById("insLive").textContent = fmtRate(live);
       const el1w = document.getElementById("ins1W");
-      el1w.textContent = b1w === null || b1w === undefined ? "-" : fmtBps(b1w) + " bps";
+      el1w.textContent = (b1w === null || b1w === undefined) ? "-" : fmtBps(b1w) + " bps";
       el1w.className = "ins-val " + ((b1w ?? 0) >= 0 ? "pos" : "neg");
       const el3m = document.getElementById("ins3M");
-      el3m.textContent = b3m === null || b3m === undefined ? "-" : fmtBps(b3m) + " bps";
+      el3m.textContent = (b3m === null || b3m === undefined) ? "-" : fmtBps(b3m) + " bps";
       el3m.className = "ins-val " + ((b3m ?? 0) >= 0 ? "pos" : "neg");
     }
 
-    function render(sourceLabel = "") {
-      if (!state) return;
-      document.getElementById("meta").innerHTML =
-        `UPDATED: <strong>${state.meta.updated_tehran}</strong>` + (sourceLabel ? ` · ${sourceLabel}` : "");
+    function render() {
+      const bm = BANK_META[activeBank];
+      document.getElementById("topTitle").textContent = bm.title;
+      document.getElementById("topSub").textContent = bm.sub;
 
-      curveChart.data.labels = state.labels;
-      curveChart.data.datasets = state.curves.map((c, i) => ({
+      activeState = resolveBankState(rawDoc, activeBank);
+      if (!activeState) return;
+
+      const updated = activeState.meta?.updated_tehran || "-";
+      document.getElementById("meta").innerHTML =
+        `UPDATED: <strong>${updated}</strong>` + (sourceLabel ? ` · ${sourceLabel}` : "");
+      document.getElementById("bankNotice").textContent = activeState.statusNote;
+
+      curveChart.data.labels = activeState.labels;
+      curveChart.data.datasets = activeState.curves.map((c, i) => ({
         label: c.name, data: c.values, hidden: !visibilityMap[c.short],
         borderColor: c.color, backgroundColor: c.color,
         borderWidth: i === 0 ? 2.8 : 1.9, pointRadius: 3.5, tension: 0.12, spanGaps: true
@@ -139,10 +207,11 @@
       curveChart.update("none");
 
       const palette = { "1D": "#00BFFF", "1W": "#00E676", "1M": "#C792EA", "3M": "#FF5370" };
-      bpsChart.data.labels = state.labels;
-      bpsChart.data.datasets = Object.keys(state.bps).map(k => ({
+      const bpsKeys = ["1D", "1W", "1M", "3M"];
+      bpsChart.data.labels = activeState.labels;
+      bpsChart.data.datasets = bpsKeys.map(k => ({
         label: `LIVE - ${k} (bps)`,
-        data: state.bps[k],
+        data: activeState.bps?.[k] || [],
         backgroundColor: palette[k] + "aa",
         borderColor: palette[k],
         borderWidth: 1
@@ -151,27 +220,27 @@
 
       const chips = document.getElementById("chips");
       chips.innerHTML = "";
-      state.curves.forEach(c => {
+      activeState.curves.forEach(c => {
         const vis = !!visibilityMap[c.short];
         const el = document.createElement("div");
         el.className = "chip";
         el.style.opacity = vis ? "1" : "0.35";
         el.style.borderColor = vis ? c.color : "#333";
         el.innerHTML = `<span class="dot" style="background:${c.color}"></span><span>${c.name}</span>`;
-        el.onclick = () => { visibilityMap[c.short] = !visibilityMap[c.short]; render(sourceLabel); };
+        el.onclick = () => { visibilityMap[c.short] = !visibilityMap[c.short]; render(); };
         chips.appendChild(el);
       });
 
       document.getElementById("thead").innerHTML =
         `<th>CONTRACT</th>` +
-        state.curves.map(c => `<th>${c.short} (%)</th>`).join("") +
+        activeState.curves.map(c => `<th>${c.short} (%)</th>`).join("") +
         `<th>1D bps</th><th>1W bps</th><th>1M bps</th><th>3M bps</th>`;
 
-      document.getElementById("tbody").innerHTML = state.labels.map((lbl, i) => {
-        const rateCells = state.curves.map(c => `<td>${fmtRate(c.values[i])}</td>`).join("");
-        const bpsCells = ["1D", "1W", "1M", "3M"].map(k => {
-          const val = state.bps[k][i];
-          const cls = val === null || val === undefined ? "" : (val >= 0 ? "pos" : "neg");
+      document.getElementById("tbody").innerHTML = activeState.labels.map((lbl, i) => {
+        const rateCells = activeState.curves.map(c => `<td>${fmtRate(c.values?.[i])}</td>`).join("");
+        const bpsCells = bpsKeys.map(k => {
+          const val = activeState.bps?.[k]?.[i];
+          const cls = (val === null || val === undefined) ? "" : (val >= 0 ? "pos" : "neg");
           return `<td class="${cls}">${fmtBps(val)}</td>`;
         }).join("");
         return `<tr><td>${lbl}</td>${rateCells}${bpsCells}</tr>`;
@@ -189,18 +258,25 @@
 
     async function loadLatest() {
       try {
-        state = await fetchJson(LIVE_STORE_URL);
-        render("LIVE-STORE");
+        rawDoc = await fetchJson(LIVE_STORE_URL);
+        sourceLabel = "LIVE-STORE";
+        render();
       } catch (_) {
         try {
-          state = await fetchJson(LOCAL_JSON_URL);
-          render("NETLIFY-LOCAL");
+          rawDoc = await fetchJson(LOCAL_JSON_URL);
+          sourceLabel = "NETLIFY-LOCAL";
+          render();
         } catch (e) {
           document.getElementById("meta").textContent = `FETCH ERROR: ${e.message}`;
         }
       }
     }
 
+    document.getElementById("bankSelect").onchange = (e) => {
+      activeBank = e.target.value;
+      curveChart.resetZoom();
+      render();
+    };
     document.getElementById("refreshBtn").onclick = loadLatest;
     document.getElementById("resetZoom").onclick = () => curveChart.resetZoom();
     document.getElementById("toggleAll").onclick = () => {
