@@ -3,351 +3,598 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <title>WIRP &lt;GO&gt; ZQ IMPLIED RATE (100 - ZQ)</title>
+  <title>WIRP — United States Fed Funds Futures</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.umd.min.js"></script>
   <style>
     :root {
-      --bg: #000; --panel: #0a0a0a; --hdr: #121212; --border: #262626;
-      --orange: #FB8B1E; --yellow: #FFD600; --text: #F0F0F0; --muted: #8C8C8C;
-      --green: #00E676; --red: #FF3B30;
-      --mono: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+      --bg: #000000;
+      --panel: #050505;
+      --hdr-bg: #26292e;
+      --border: #2a2d32;
+      --grid: #1c1f24;
+      --orange: #FF9F1C;
+      --orange-bar: #FF9914;
+      --blue-line: #1E90FF;
+      --text: #E6EAF0;
+      --muted: #9AA0A6;
+      --white: #FFFFFF;
+      --input-bg: #9E9B95;
+      --input-text: #111111;
+      --mono: ui-monospace, "SF Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
     }
-    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--mono); font-variant-numeric: tabular-nums; }
-    .topbar {
-      background: var(--orange); color: #000; padding: 7px 12px;
-      font-weight: 800; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1280px; margin: 0 auto; padding: 8px; display: grid; gap: 8px; }
-    .panel { background: var(--panel); border: 1px solid var(--border); }
-    .subbar {
-      padding: 6px 10px; background: var(--hdr); border-bottom: 1px solid var(--border);
-      font-size: 10.5px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center;
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 8px 10px 14px;
+      display: grid;
+      gap: 10px;
     }
-    .subbar strong { color: var(--yellow); font-weight: 700; }
-    .actions { display: flex; gap: 6px; align-items: center; }
-    button {
-      background: #141414; color: var(--text); border: 1px solid #383838;
-      padding: 4px 9px; font-family: var(--mono); font-size: 10px; font-weight: 700; cursor: pointer;
+
+    /* Top override bar */
+    .override-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--orange);
+      font-weight: 700;
     }
-    button:hover { border-color: var(--orange); color: var(--yellow); }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 10px; }
-    .chip {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
-      border: 1px solid #333; background: #101010; font-size: 10px; font-weight: 700; cursor: pointer; user-select: none;
+    .override-row input[type="checkbox"] {
+      accent-color: var(--orange);
+      width: 13px;
+      height: 13px;
+      cursor: pointer;
     }
-    .chip.selected { box-shadow: inset 0 0 0 1px var(--yellow); background: #1a180d; }
-    .dot { width: 7px; height: 7px; display: inline-block; }
-    .inspector { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); }
-    @media (min-width: 640px) { .inspector { grid-template-columns: repeat(4, 1fr); } }
-    .ins-cell { background: var(--panel); padding: 7px 10px; display: flex; flex-direction: column; gap: 2px; }
-    .ins-label { font-size: 9px; color: var(--muted); letter-spacing: 0.4px; }
-    .ins-val { font-size: 13px; font-weight: 800; }
-    .yellow { color: var(--yellow); } .pos { color: var(--green); } .neg { color: var(--red); }
-    .chart-box { position: relative; height: 345px; padding: 8px 10px 6px; }
-    .bps-head {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-      padding: 6px 10px 0; font-size: 10px; font-weight: 700;
+
+    /* Two-column Bloomberg header */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 28px;
+      align-items: center;
+      font-size: 13.5px;
     }
-    .bps-item {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
-      border: 1px solid #333; background: #101010; cursor: pointer; user-select: none;
+    @media (max-width: 720px) {
+      .meta-grid { grid-template-columns: 1fr; }
     }
-    .bps-item.selected { box-shadow: inset 0 0 0 1px var(--yellow); background: #1a180d; }
-    .bps-swatch { width: 18px; height: 8px; display: inline-block; }
-    .chart-box-sm { position: relative; height: 175px; padding: 4px 10px 8px; }
-    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-    table { width: 100%; border-collapse: collapse; font-size: 11px; }
-    th, td { padding: 7px 9px; border-bottom: 1px solid #1b1b1b; text-align: right; white-space: nowrap; }
-    th { background: #121212; color: var(--muted); font-weight: 700; position: sticky; top: 0; }
-    th:first-child, td:first-child { position: sticky; left: 0; background: #0b0b0b; text-align: left; color: var(--yellow); z-index: 2; }
-    tbody tr:hover td { background: #151515; }
-    tbody tr:hover td:first-child { background: #1b1b1b; }
+    .meta-col {
+      display: grid;
+      gap: 5px;
+    }
+    .meta-line {
+      display: grid;
+      grid-template-columns: 170px 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+    .meta-line.title-line {
+      grid-template-columns: 1fr;
+      font-weight: 700;
+      color: var(--orange);
+      font-size: 14px;
+      letter-spacing: 0.2px;
+    }
+    .meta-label {
+      color: var(--orange);
+      font-weight: 600;
+    }
+    .meta-value {
+      color: var(--white);
+      font-weight: 700;
+    }
+    .bbg-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      max-width: 220px;
+    }
+    .bbg-select, .bbg-input {
+      width: 100%;
+      background: var(--orange);
+      color: #000;
+      border: 1px solid #d48212;
+      padding: 2px 6px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 800;
+      outline: none;
+    }
+    .bbg-input.gray {
+      background: var(--input-bg);
+      color: var(--input-text);
+      border-color: #777;
+      text-align: right;
+    }
+    .bbg-input:disabled {
+      opacity: 0.95;
+      cursor: default;
+    }
+
+    /* Quick timeframe selector bar */
+    .tf-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0 2px;
+      border-top: 1px solid #1d1f22;
+      border-bottom: 1px solid #1d1f22;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .tf-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tf-btn {
+      background: #141619;
+      color: var(--text);
+      border: 1px solid #35383e;
+      padding: 4px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tf-btn:hover { border-color: var(--orange); color: var(--orange); }
+    .tf-btn.active {
+      background: var(--orange);
+      color: #000;
+      border-color: var(--orange);
+    }
+    .status-tag {
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+    .status-tag strong { color: var(--orange); }
+
+    /* Bloomberg Table */
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    thead th {
+      background: var(--hdr-bg);
+      color: #E8EAED;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-bottom: 1px solid #444;
+      border-right: 1px solid #1f2226;
+      text-align: right;
+      white-space: nowrap;
+    }
+    thead th:first-child { text-align: center; }
+    tbody td {
+      padding: 4px 10px;
+      border-bottom: 1px solid #141619;
+      border-right: 1px solid #1f2226;
+      text-align: right;
+      white-space: nowrap;
+      color: #E6EAF0;
+    }
+    tbody tr:hover td { background: #14171c; }
+    tbody td:first-child {
+      text-align: center;
+      color: var(--orange);
+      font-weight: 700;
+    }
+    tbody td.pos { color: #9ED6FF; }
+    tbody td.neg { color: #FF8A80; }
+    tbody td.muted { color: #C7CCD1; }
+
+    /* Chart Panel */
+    .chart-panel {
+      background: var(--bg);
+      border-top: 1px solid #2c2f34;
+      padding-top: 6px;
+    }
+    .chart-panel.maximized {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+    }
+    .chart-panel.maximized .chart-box {
+      flex: 1;
+      height: auto;
+    }
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .chart-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #E2E6EA;
+    }
+    .max-btn {
+      background: #3a3d42;
+      color: #FFFFFF;
+      border: 1px solid #555960;
+      padding: 3px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .max-btn:hover { background: #4c5057; }
+    .chart-box {
+      position: relative;
+      height: 360px;
+      width: 100%;
+    }
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 11.5px;
+      color: #D6DAE0;
+      padding: 6px 4px 0;
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .leg-sq {
+      width: 10px;
+      height: 10px;
+      display: inline-block;
+    }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <span>WIRP &lt;GO&gt; ZQ IMPLIED RATE (100 - ZQ)</span>
-    <span id="effrBadge">EFFR: -</span>
-  </div>
+  <div class="shell">
+    <div class="override-row">
+      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+        <input type="checkbox" id="overrideToggle" />
+        <span>Enable Overrides</span>
+      </label>
+    </div>
 
-  <div class="wrap">
-    <div class="panel">
-      <div class="subbar">
-        <span id="meta">FORMULA: 100 - ZQ Close | UPD: LOADING...</span>
-        <div class="actions">
-          <button id="refreshBtn">REFRESH</button>
-          <button id="resetZoom">RESET ZOOM</button>
-          <button id="toggleAll">TOGGLE ALL</button>
+    <div class="meta-grid">
+      <div class="meta-col">
+        <div class="meta-line title-line">Region: United States &raquo;</div>
+        <div class="meta-line">
+          <span class="meta-label">Target Rate</span>
+          <span class="meta-value" id="targetRateVal">-</span>
+        </div>
+        <div class="meta-line">
+          <span class="meta-label">Effective Rate</span>
+          <span class="meta-value" id="effectiveRateVal">-</span>
         </div>
       </div>
-      <div class="chips" id="chips"></div>
+
+      <div class="meta-col">
+        <div class="meta-line title-line">Instrument: Fed Funds Futures &raquo;</div>
+        <div class="meta-line">
+          <span class="meta-label">Pricing Date</span>
+          <div class="bbg-field">
+            <select id="pricingDateSelect" class="bbg-select" aria-label="Pricing Date">
+              <option value="LIVE">LIVE</option>
+              <option value="1W">1W AGO</option>
+              <option value="1M">1M AGO</option>
+              <option value="3M">3M AGO</option>
+            </select>
+          </div>
+        </div>
+        <div class="meta-line">
+          <span class="meta-label">Cur. Imp. O/N Rate</span>
+          <div class="bbg-field">
+            <input id="curImpInput" class="bbg-input gray" type="text" value="-" disabled />
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div class="inspector">
-      <div class="ins-cell"><span class="ins-label">CONTRACT</span><span class="ins-val yellow" id="insMat">-</span></div>
-      <div class="ins-cell"><span class="ins-label">LIVE IMPLIED</span><span class="ins-val" id="insLive">-</span></div>
-      <div class="ins-cell"><span class="ins-label">CHG VS 1W</span><span class="ins-val" id="ins1W">-</span></div>
-      <div class="ins-cell"><span class="ins-label">CHG VS 3M</span><span class="ins-val" id="ins3M">-</span></div>
+    <div class="tf-bar">
+      <div class="tf-btns" id="tfBtns">
+        <button class="tf-btn active" data-tf="LIVE">LIVE</button>
+        <button class="tf-btn" data-tf="1W">1W AGO</button>
+        <button class="tf-btn" data-tf="1M">1M AGO</button>
+        <button class="tf-btn" data-tf="3M">3M AGO</button>
+        <button class="tf-btn" id="refreshBtn">REFRESH</button>
+      </div>
+      <div class="status-tag" id="statusTag">LOADING...</div>
     </div>
 
-    <div class="panel">
-      <div class="chart-box"><canvas id="curveChart"></canvas></div>
-    </div>
-
-    <div class="panel">
-      <div class="bps-head" id="bpsLegend"></div>
-      <div class="chart-box-sm"><canvas id="bpsChart"></canvas></div>
-    </div>
-
-    <div class="panel table-wrap">
+    <div class="table-wrap">
       <table>
-        <thead><tr id="thead"></tr></thead>
+        <thead>
+          <tr>
+            <th>Meeting</th>
+            <th>#Hikes/Cuts</th>
+            <th>%Hike/Cut</th>
+            <th>Imp. Rate &Delta;</th>
+            <th>Implied Rate</th>
+            <th>A.R.M.</th>
+          </tr>
+        </thead>
         <tbody id="tbody"></tbody>
       </table>
+    </div>
+
+    <div class="chart-panel" id="chartPanel">
+      <div class="chart-head">
+        <div class="chart-title">Implied Overnight Rate &amp; Number of Hikes/Cuts</div>
+        <button class="max-btn" id="maxBtn">Maximize</button>
+      </div>
+      <div class="chart-box">
+        <canvas id="wirpChart"></canvas>
+      </div>
+      <div class="chart-legend">
+        <span class="leg-item"><span class="leg-sq" style="background:var(--blue-line)"></span>Implied Overnight Rate (%)</span>
+        <span class="leg-item"><span class="leg-sq" style="background:var(--orange-bar)"></span>Number of Hikes/Cuts Priced In</span>
+      </div>
     </div>
   </div>
 
   <script>
     const LIVE_STORE_URL = "https://wirp-live-store.jinko-rango.workers.dev/";
     const LOCAL_JSON_URL = "./data/latest.json";
+    const ARM_STEP = 0.250;
 
-    let state = null;
+    let rawData = null;
+    let activeTf = "LIVE";
     let sourceLabel = "";
-    const visibilityMap = { LIVE: true, "1D": true, "1W": true, "1M": true, "3M": true };
-    const bpsVisibilityMap = { "1D": true, "1W": true, "1M": true, "3M": true };
-    let selectedCurve = null;
-    let selectedBps = null;
-    const bpsPalette = { "1D": "#00BFFF", "1W": "#00E676", "1M": "#C792EA", "3M": "#FF5370" };
+    let overrideEnabled = false;
+    let manualBaseRate = null;
 
-    const curveChart = new Chart(document.getElementById("curveChart"), {
-      type: "line",
-      data: { labels: [], datasets: [] },
+    const chart = new Chart(document.getElementById("wirpChart"), {
+      data: {
+        labels: [],
+        datasets: [
+          {
+            type: "bar",
+            label: "Number of Hikes/Cuts Priced In",
+            data: [],
+            yAxisID: "yRight",
+            backgroundColor: "#FF9914",
+            borderColor: "#FF9914",
+            borderWidth: 0,
+            barPercentage: 0.92,
+            categoryPercentage: 0.86,
+            order: 2
+          },
+          {
+            type: "line",
+            label: "Implied Overnight Rate (%)",
+            data: [],
+            yAxisID: "yLeft",
+            borderColor: "#1E90FF",
+            backgroundColor: "#1E90FF",
+            borderWidth: 2.6,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.08,
+            spanGaps: true,
+            order: 1
+          }
+        ]
+      },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         interaction: { mode: "index", intersect: false },
-        onClick(_, els) { if (els.length) updateInspector(els[0].index); },
-        onHover(_, els) { if (els.length) updateInspector(els[0].index); },
         plugins: {
           legend: { display: false },
-          zoom: {
-            pan: { enabled: true, mode: "xy" },
-            zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "xy" }
+          tooltip: {
+            backgroundColor: "#111",
+            borderColor: "#444",
+            borderWidth: 1,
+            titleColor: "#FF9F1C",
+            bodyColor: "#FFF",
+            callbacks: {
+              label(ctx) {
+                if (ctx.dataset.yAxisID === "yLeft") {
+                  return ` Implied Rate: ${Number(ctx.parsed.y).toFixed(3)}%`;
+                }
+                const v = Number(ctx.parsed.y);
+                return ` #Hikes/Cuts: ${v >= 0 ? "+" : ""}${v.toFixed(3)}`;
+              }
+            }
           }
         },
         scales: {
           x: {
-            ticks: { color: "#D8D8D8", font: { family: "ui-monospace, monospace", size: 10 } },
-            grid: { color: "#191919" }
-          },
-          y: {
-            position: "right",
             ticks: {
-              color: "#FB8B1E",
+              color: "#D0D4DA",
               font: { family: "ui-monospace, monospace", size: 10 },
-              callback: v => Number(v).toFixed(2) + "%"
-            },
-            grid: { color: "#1c1c1c" }
-          }
-        }
-      }
-    });
-
-    const bpsChart = new Chart(document.getElementById("bpsChart"), {
-      type: "bar",
-      data: { labels: [], datasets: [] },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
-        plugins: { legend: { display: false } },
-        scales: {
-          x: {
-            ticks: { color: "#D8D8D8", font: { family: "ui-monospace, monospace", size: 10 } },
-            grid: { color: "#141414" }
-          },
-          y: {
-            position: "right",
-            ticks: {
-              color: "#9A9A9A",
-              font: { family: "ui-monospace, monospace", size: 10 },
-              callback: v => (Number(v) === 0 ? "0 bps" : (Number(v) > 0 ? "+" : "") + Number(v) + " bps")
+              maxRotation: 0,
+              autoSkip: true
             },
             grid: {
-              color: ctx => (ctx.tick && ctx.tick.value === 0 ? "#4a4a4a" : "#1b1b1b")
+              color: "#1a1d22",
+              drawTicks: true
             }
+          },
+          yLeft: {
+            type: "linear",
+            position: "left",
+            title: {
+              display: true,
+              text: "Implied Overnight Rate (%)",
+              color: "#D0D4DA",
+              font: { family: "ui-monospace, monospace", size: 11, weight: "bold" }
+            },
+            ticks: {
+              color: "#D0D4DA",
+              font: { family: "ui-monospace, monospace", size: 10.5 },
+              callback: v => Number(v).toFixed(1)
+            },
+            grid: { color: "#1c1f24" }
+          },
+          yRight: {
+            type: "linear",
+            position: "right",
+            title: {
+              display: true,
+              text: "Number of Hikes/Cuts Priced In",
+              color: "#D0D4DA",
+              font: { family: "ui-monospace, monospace", size: 11, weight: "bold" }
+            },
+            ticks: {
+              color: "#D0D4DA",
+              font: { family: "ui-monospace, monospace", size: 10.5 },
+              callback: v => Number(v).toFixed(1)
+            },
+            grid: { drawOnChartArea: false }
           }
         }
       }
     });
 
-    function fmtRate(v) { return (v === null || v === undefined) ? "-" : Number(v).toFixed(3) + "%"; }
-    function fmtBps(v) { return (v === null || v === undefined) ? "-" : (Number(v) >= 0 ? "+" : "") + Number(v).toFixed(1); }
-
-    function extractDateTag(str) {
-      if (!str || typeof str !== "string") return "";
-      const m = str.match(/\d{4}-\d{2}-\d{2}/);
-      return m ? ` (${m[0]})` : "";
+    function fmtNum(v, decimals = 3, signed = false) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "-";
+      const n = Number(v);
+      const prefix = signed && n >= 0 ? "+" : "";
+      return prefix + n.toFixed(decimals);
     }
 
-    function updateInspector(idx = 0) {
-      if (!state || !state.curves?.length) return;
-      const live = state.curves[0]?.values?.[idx];
-      const b1w  = state.bps?.["1W"]?.[idx];
-      const b3m  = state.bps?.["3M"]?.[idx];
-
-      document.getElementById("insMat").textContent = state.labels?.[idx] ?? "-";
-      document.getElementById("insLive").textContent = fmtRate(live);
-
-      const el1w = document.getElementById("ins1W");
-      el1w.textContent = (b1w === null || b1w === undefined) ? "-" : fmtBps(b1w) + " bps";
-      el1w.className = "ins-val " + ((b1w ?? 0) >= 0 ? "pos" : "neg");
-
-      const el3m = document.getElementById("ins3M");
-      el3m.textContent = (b3m === null || b3m === undefined) ? "-" : fmtBps(b3m) + " bps";
-      el3m.className = "ins-val " + ((b3m ?? 0) >= 0 ? "pos" : "neg");
+    function fmtPct(v, signed = false) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "-";
+      const n = Number(v);
+      const prefix = signed && n >= 0 ? "+" : "";
+      return prefix + n.toFixed(1) + "%";
     }
 
-    function soloSelectMap(map, keys, activeKey, currentSelected) {
-      if (currentSelected === activeKey) {
-        keys.forEach(k => map[k] = true);
-        return null;
-      }
-      keys.forEach(k => map[k] = (k === activeKey));
-      return activeKey;
+    function getCurveByKey(key) {
+      if (!rawData || !Array.isArray(rawData.curves)) return null;
+      return rawData.curves.find(c => c.short === key) || rawData.curves[0] || null;
     }
 
-    function renderBpsLegend() {
-      const keys = ["1D", "1W", "1M", "3M"];
-      const container = document.getElementById("bpsLegend");
-      container.innerHTML = "";
-
-      keys.forEach(k => {
-        const vis = !!bpsVisibilityMap[k];
-        const isSel = selectedBps === k;
-        const el = document.createElement("div");
-        el.className = "bps-item" + (isSel ? " selected" : "");
-        el.style.color = bpsPalette[k];
-        el.style.opacity = vis ? "1" : "0.35";
-        el.style.borderColor = vis ? bpsPalette[k] : "#333";
-        el.title = "Click: toggle | Double-click or Shift+Click: select only";
-        el.innerHTML = `<span class="bps-swatch" style="background:${bpsPalette[k]}"></span><span>LIVE - ${k} (bps)</span>`;
-
-        el.onclick = (e) => {
-          if (e.shiftKey) {
-            selectedBps = soloSelectMap(bpsVisibilityMap, keys, k, selectedBps);
-          } else {
-            bpsVisibilityMap[k] = !bpsVisibilityMap[k];
-            if (selectedBps && !bpsVisibilityMap[selectedBps]) selectedBps = null;
-          }
-          render();
-        };
-        el.ondblclick = () => {
-          selectedBps = soloSelectMap(bpsVisibilityMap, keys, k, selectedBps);
-          render();
-        };
-        container.appendChild(el);
+    function updatePricingDateOptions() {
+      const select = document.getElementById("pricingDateSelect");
+      const dates = rawData?.meta?.curve_dates || {};
+      const mapLabels = {
+        LIVE: dates.LIVE ? `LIVE (${dates.LIVE})` : "LIVE",
+        "1W": dates["1W"] ? `1W AGO (${dates["1W"]})` : "1W AGO",
+        "1M": dates["1M"] ? `1M AGO (${dates["1M"]})` : "1M AGO",
+        "3M": dates["3M"] ? `3M AGO (${dates["3M"]})` : "3M AGO"
+      };
+      Array.from(select.options).forEach(opt => {
+        if (mapLabels[opt.value]) opt.textContent = mapLabels[opt.value];
       });
     }
 
     function render() {
-      if (!state) return;
+      if (!rawData) return;
 
-      const meta = state.meta || {};
-      const effrVal = meta.effr ?? state.effr ?? null;
-      const effrDate = meta.effr_date ? ` (${meta.effr_date})` : "";
-      document.getElementById("effrBadge").textContent =
-        effrVal !== null && effrVal !== undefined
-          ? `EFFR: ${Number(effrVal).toFixed(2)}%${effrDate}`
-          : "EFFR: -";
+      updatePricingDateOptions();
+      const meta = rawData.meta || {};
+      const curve = getCurveByKey(activeTf);
+      const labels = rawData.labels || [];
+      const values = curve ? (curve.values || []) : [];
 
-      const updRaw = meta.updated_utc || meta.updated_tehran || "-";
-      const srcPart = sourceLabel ? ` | ${sourceLabel}` : "";
-      document.getElementById("meta").innerHTML =
-        `FORMULA: 100 - ZQ Close | UPD: <strong>${updRaw}</strong>${srcPart}`;
+      const effrVal = meta.effr ?? rawData.effr ?? null;
+      const firstValid = values.find(v => v !== null && v !== undefined) ?? null;
 
-      const dates = meta.curve_dates || {};
-      const curves = state.curves || [];
-      curveChart.data.labels = state.labels || [];
-      curveChart.data.datasets = curves.map((c, i) => {
-        const isSel = selectedCurve === c.short;
-        return {
-          label: c.name,
-          data: c.values,
-          hidden: !visibilityMap[c.short],
-          borderColor: c.color,
-          backgroundColor: c.color,
-          borderWidth: isSel ? 3.8 : (i === 0 ? 2.6 : 1.8),
-          pointRadius: isSel ? 4.5 : (i === 0 ? 3.2 : 2.5),
-          tension: 0.14,
-          spanGaps: true
-        };
-      });
-      curveChart.update("none");
+      // Base O/N rate: manual override if enabled, else EFFR, else first implied rate
+      const derivedBase = effrVal !== null ? Number(effrVal) : (firstValid !== null ? Number(firstValid) : 0);
+      const baseRate = (overrideEnabled && manualBaseRate !== null && !Number.isNaN(manualBaseRate))
+        ? manualBaseRate
+        : derivedBase;
 
-      const bpsKeys = ["1D", "1W", "1M", "3M"];
-      bpsChart.data.labels = state.labels || [];
-      bpsChart.data.datasets = bpsKeys.map(k => ({
-        label: `LIVE - ${k} (bps)`,
-        data: state.bps?.[k] || [],
-        hidden: !bpsVisibilityMap[k],
-        backgroundColor: bpsPalette[k],
-        borderColor: selectedBps === k ? "#FFD600" : bpsPalette[k],
-        borderWidth: selectedBps === k ? 1.5 : 0,
-        barPercentage: 0.92,
-        categoryPercentage: 0.72
-      }));
-      bpsChart.update("none");
-      renderBpsLegend();
+      const targetRate = meta.target_rate ?? (effrVal !== null ? Math.round((Number(effrVal) + 0.12) * 4) / 4 : null);
 
-      const chips = document.getElementById("chips");
-      chips.innerHTML = "";
-      const curveKeys = curves.map(c => c.short);
-      curves.forEach(c => {
-        const vis = !!visibilityMap[c.short];
-        const isSel = selectedCurve === c.short;
-        const dateSuffix = dates[c.short] ? ` (${dates[c.short]})` : extractDateTag(meta.updated_utc);
-        const el = document.createElement("div");
-        el.className = "chip" + (isSel ? " selected" : "");
-        el.style.opacity = vis ? "1" : "0.35";
-        el.style.borderColor = vis ? c.color : "#333";
-        el.title = "Click: toggle | Double-click or Shift+Click: select only";
-        el.innerHTML = `<span class="dot" style="background:${c.color}"></span><span>${c.name}${dateSuffix}</span>`;
+      document.getElementById("targetRateVal").textContent = targetRate !== null ? Number(targetRate).toFixed(2) : "-";
+      document.getElementById("effectiveRateVal").textContent = effrVal !== null ? Number(effrVal).toFixed(2) : "-";
 
-        el.onclick = (e) => {
-          if (e.shiftKey) {
-            selectedCurve = soloSelectMap(visibilityMap, curveKeys, c.short, selectedCurve);
-          } else {
-            visibilityMap[c.short] = !visibilityMap[c.short];
-            if (selectedCurve && !visibilityMap[selectedCurve]) selectedCurve = null;
-          }
-          render();
-        };
-        el.ondblclick = () => {
-          selectedCurve = soloSelectMap(visibilityMap, curveKeys, c.short, selectedCurve);
-          render();
-        };
-        chips.appendChild(el);
-      });
+      const curImpInput = document.getElementById("curImpInput");
+      if (!overrideEnabled) {
+        curImpInput.value = Number(baseRate).toFixed(3);
+      }
 
-      document.getElementById("thead").innerHTML =
-        `<th>CONTRACT</th>` +
-        curves.map(c => `<th>${c.short} (%)</th>`).join("") +
-        `<th>1D bps</th><th>1W bps</th><th>1M bps</th><th>3M bps</th>`;
+      const updStr = meta.updated_utc || meta.updated_tehran || "-";
+      document.getElementById("statusTag").innerHTML =
+        `UPD: <strong>${updStr}</strong>` + (sourceLabel ? ` | ${sourceLabel}` : "");
 
-      document.getElementById("tbody").innerHTML = (state.labels || []).map((lbl, i) => {
-        const rateCells = curves.map(c => `<td>${fmtRate(c.values?.[i])}</td>`).join("");
-        const bpsCells = bpsKeys.map(k => {
-          const val = state.bps?.[k]?.[i];
-          const cls = (val === null || val === undefined) ? "" : (val >= 0 ? "pos" : "neg");
-          return `<td class="${cls}">${fmtBps(val)}</td>`;
-        }).join("");
-        return `<tr><td>${lbl}</td>${rateCells}${bpsCells}</tr>`;
+      // Compute WIRP table rows
+      const hikesSeries = [];
+      const rateSeries = [];
+      let prevHikes = 0;
+
+      const rowsHtml = labels.map((lbl, idx) => {
+        const impRate = values[idx];
+        if (impRate === null || impRate === undefined) {
+          hikesSeries.push(null);
+          rateSeries.push(null);
+          return `
+            <tr>
+              <td>${lbl}</td>
+              <td class="muted">-</td>
+              <td class="muted">-</td>
+              <td class="muted">-</td>
+              <td class="muted">-</td>
+              <td class="muted">${ARM_STEP.toFixed(3)}</td>
+            </tr>
+          `;
+        }
+
+        const r = Number(impRate);
+        const delta = r - baseRate;
+        const hikes = delta / ARM_STEP;
+        const stepPct = (hikes - prevHikes) * 100.0;
+        prevHikes = hikes;
+
+        hikesSeries.push(hikes);
+        rateSeries.push(r);
+
+        const clsH = hikes >= 0 ? "pos" : "neg";
+        const clsP = stepPct >= 0 ? "pos" : "neg";
+
+        return `
+          <tr>
+            <td>${lbl}</td>
+            <td class="${clsH}">${fmtNum(hikes, 3, true)}</td>
+            <td class="${clsP}">${fmtPct(stepPct, true)}</td>
+            <td>${fmtNum(delta, 3, true)}</td>
+            <td>${fmtNum(r, 3, false)}</td>
+            <td class="muted">${ARM_STEP.toFixed(3)}</td>
+          </tr>
+        `;
       }).join("");
 
-      updateInspector(0);
+      document.getElementById("tbody").innerHTML = rowsHtml;
+
+      // Update dual-axis chart
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = hikesSeries;
+      chart.data.datasets[1].data = rateSeries;
+      chart.update("none");
+
+      // Sync active button
+      document.querySelectorAll(".tf-btn[data-tf]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tf === activeTf);
+      });
+      document.getElementById("pricingDateSelect").value = activeTf;
     }
 
     async function fetchJson(url) {
@@ -359,32 +606,63 @@
 
     async function loadLatest() {
       try {
-        state = await fetchJson(LIVE_STORE_URL);
+        rawData = await fetchJson(LIVE_STORE_URL);
         sourceLabel = "LIVE-STORE";
         render();
       } catch (_) {
         try {
-          state = await fetchJson(LOCAL_JSON_URL);
+          rawData = await fetchJson(LOCAL_JSON_URL);
           sourceLabel = "LOCAL";
           render();
         } catch (e) {
-          document.getElementById("meta").textContent = `FETCH ERROR: ${e.message}`;
+          document.getElementById("statusTag").textContent = `FETCH ERROR: ${e.message}`;
         }
       }
     }
 
-    document.getElementById("refreshBtn").onclick = loadLatest;
-    document.getElementById("resetZoom").onclick = () => curveChart.resetZoom();
-    document.getElementById("toggleAll").onclick = () => {
-      const curveAllVis = Object.values(visibilityMap).every(Boolean);
-      const bpsAllVis = Object.values(bpsVisibilityMap).every(Boolean);
-      const nextVis = !(curveAllVis && bpsAllVis);
-      Object.keys(visibilityMap).forEach(k => visibilityMap[k] = nextVis);
-      Object.keys(bpsVisibilityMap).forEach(k => bpsVisibilityMap[k] = nextVis);
-      selectedCurve = null;
-      selectedBps = null;
+    // Event bindings
+    document.querySelectorAll(".tf-btn[data-tf]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeTf = btn.dataset.tf;
+        render();
+      });
+    });
+
+    document.getElementById("pricingDateSelect").addEventListener("change", (e) => {
+      activeTf = e.target.value;
       render();
-    };
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", loadLatest);
+
+    document.getElementById("overrideToggle").addEventListener("change", (e) => {
+      overrideEnabled = e.target.checked;
+      const input = document.getElementById("curImpInput");
+      input.disabled = !overrideEnabled;
+      if (overrideEnabled) {
+        manualBaseRate = parseFloat(input.value);
+        input.focus();
+      } else {
+        manualBaseRate = null;
+      }
+      render();
+    });
+
+    document.getElementById("curImpInput").addEventListener("input", (e) => {
+      if (!overrideEnabled) return;
+      const parsed = parseFloat(e.target.value);
+      if (!Number.isNaN(parsed)) {
+        manualBaseRate = parsed;
+        render();
+      }
+    });
+
+    document.getElementById("maxBtn").addEventListener("click", () => {
+      const panel = document.getElementById("chartPanel");
+      const isMax = panel.classList.toggle("maximized");
+      document.getElementById("maxBtn").textContent = isMax ? "Minimize" : "Maximize";
+      setTimeout(() => chart.resize(), 60);
+    });
 
     loadLatest();
     setInterval(loadLatest, 60000);
