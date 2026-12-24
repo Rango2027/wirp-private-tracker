@@ -20,7 +20,7 @@ STATE_JSON_PATH = "docs/data/state.json"
 TMP_DIR = "artifacts"
 
 MAX_WAIT_SECONDS = int(os.environ.get("MAX_WAIT_SECONDS", "900"))
-POLL_INTERVAL_SECONDS = int(os.environ.get("POLL_INTERVAL_SECONDS", "120"))
+POLL_INTERVAL_SECONDS = int(os.environ.get("POLL_INTERVAL_SECONDS", "60"))
 FORCE_TELEGRAM = os.environ.get("FORCE_TELEGRAM", "false").lower() == "true"
 
 MONTH_CODES = [
@@ -63,10 +63,33 @@ def pick_by_calendar_days(df: pd.DataFrame, days_ago: int):
     return df.iloc[idx], df.index[idx].strftime("%Y-%m-%d")
 
 
+def extract_close_series(raw: pd.DataFrame, ticker: str) -> pd.Series | None:
+    try:
+        if isinstance(raw.columns, pd.MultiIndex):
+            lvl0 = raw.columns.get_level_values(0)
+            lvl1 = raw.columns.get_level_values(1)
+            if ticker in lvl0:
+                sub = raw[ticker]
+                s = sub["Close"] if "Close" in sub.columns else None
+            elif "Close" in lvl0 and ticker in lvl1:
+                s = raw["Close"][ticker]
+            else:
+                return None
+        else:
+            s = raw["Close"] if "Close" in raw.columns else None
+        if s is None:
+            return None
+        s = pd.to_numeric(s, errors="coerce").dropna()
+        return s if not s.empty else None
+    except Exception:
+        return None
+
+
 def fetch_zq_dataset() -> dict | None:
     contracts = build_rolling_zq_contracts(12)
     tickers = [t for _, t in contracts]
-    raw = yf.download(
+
+    raw_daily = yf.download(
         tickers=tickers,
         period="6mo",
         interval="1d",
@@ -75,23 +98,14 @@ def fetch_zq_dataset() -> dict | None:
         group_by="ticker",
         threads=True,
     )
-    if raw is None or raw.empty:
+    if raw_daily is None or raw_daily.empty:
         return None
 
     close_df = pd.DataFrame()
     for label, ticker in contracts:
-        try:
-            if isinstance(raw.columns, pd.MultiIndex):
-                if ticker not in raw.columns.get_level_values(0):
-                    continue
-                s = raw[ticker]["Close"]
-            else:
-                s = raw["Close"]
-            s = pd.to_numeric(s, errors="coerce").dropna()
-            if not s.empty:
-                close_df[label] = s
-        except Exception:
-            continue
+        s = extract_close_series(raw_daily, ticker)
+        if s is not None:
+            close_df[label] = s
 
     if close_df.empty or len(close_df) < 2:
         return None
@@ -99,7 +113,6 @@ def fetch_zq_dataset() -> dict | None:
     close_df = close_df.sort_index().ffill(limit=3)
     implied_df = (100.0 - close_df).round(4)
 
-    r_live = implied_df.iloc[-1]
     d_live = implied_df.index[-1].strftime("%Y-%m-%d")
     r_1d = implied_df.iloc[-2]
     d_1d = implied_df.index[-2].strftime("%Y-%m-%d")
@@ -108,7 +121,40 @@ def fetch_zq_dataset() -> dict | None:
     r_3m, d_3m = pick_by_calendar_days(implied_df, 90)
 
     labels = list(implied_df.columns)
-    live_vals = [None if pd.isna(r_live.get(l)) else float(r_live[l]) for l in labels]
+
+    # دریافت آخرین کندل درون‌روزی 1 دقیقه‌ای برای ردیف LIVE
+    raw_1m = yf.download(
+        tickers=tickers,
+        period="1d",
+        interval="1m",
+        auto_adjust=False,
+        progress=False,
+        group_by="ticker",
+        threads=True,
+    )
+
+    live_vals = []
+    live_tick_ts = None
+    for label, ticker in contracts:
+        if label not in labels:
+            continue
+        val = None
+        if raw_1m is not None and not raw_1m.empty:
+            s_1m = extract_close_series(raw_1m, ticker)
+            if s_1m is not None:
+                val = round(100.0 - float(s_1m.iloc[-1]), 4)
+                ts_val = s_1m.index[-1]
+                if hasattr(ts_val, "tzinfo") and ts_val.tzinfo is not None:
+                    ts_tehran = ts_val.tz_convert(TEHRAN_TZ)
+                else:
+                    ts_tehran = ts_val.replace(tzinfo=timezone.utc).astimezone(TEHRAN_TZ)
+                if live_tick_ts is None or ts_tehran > live_tick_ts:
+                    live_tick_ts = ts_tehran
+        if val is None:
+            r_fallback = implied_df.iloc[-1].get(label)
+            val = None if pd.isna(r_fallback) else float(r_fallback)
+        live_vals.append(val)
+
     if sum(1 for v in live_vals if v is not None) < max(3, len(labels) // 2):
         return None
 
@@ -123,8 +169,11 @@ def fetch_zq_dataset() -> dict | None:
             for a, b in zip(a_list, b_list)
         ]
 
+    tick_str = live_tick_ts.strftime("%Y-%m-%d %H:%M:%S Tehran") if live_tick_ts else None
+
     return {
         "labels": labels,
+        "tick_tehran": tick_str,
         "dates": {"LIVE": d_live, "1D": d_1d, "1W": d_1w, "1M": d_1m, "3M": d_3m},
         "values": {"LIVE": live_vals, "1D": v_1d, "1W": v_1w, "1M": v_1m, "3M": v_3m},
         "bps": {
@@ -310,7 +359,15 @@ def main() -> None:
         ds = fetch_zq_dataset()
         if ds is not None:
             fingerprint = hashlib.sha256(
-                json.dumps({"labels": ds["labels"], "live": ds["values"]["LIVE"], "d_live": ds["dates"]["LIVE"]}, sort_keys=True).encode()
+                json.dumps(
+                    {
+                        "labels": ds["labels"],
+                        "live": ds["values"]["LIVE"],
+                        "d_live": ds["dates"]["LIVE"],
+                        "tick": ds["tick_tehran"],
+                    },
+                    sort_keys=True,
+                ).encode()
             ).hexdigest()
             if FORCE_TELEGRAM or fingerprint != state.get("last_fingerprint"):
                 break
@@ -327,7 +384,7 @@ def main() -> None:
         return
 
     now_tehran = datetime.now(TEHRAN_TZ)
-    updated_tehran_str = now_tehran.strftime("%Y-%m-%d %H:%M:%S Tehran")
+    updated_tehran_str = ds["tick_tehran"] or now_tehran.strftime("%Y-%m-%d %H:%M:%S Tehran")
 
     if fingerprint != state.get("last_fingerprint") or not os.path.exists(LATEST_JSON_PATH):
         d, v = ds["dates"], ds["values"]
@@ -364,7 +421,7 @@ def main() -> None:
 
         caption = (
             "WIRP <GO> — LIVE vs 1D AGO\n"
-            f"{now_tehran.strftime('%Y-%m-%d %H:%M:%S')} (Asia/Tehran)"
+            f"{updated_tehran_str}"
         )
         send_photo_only(png_path, caption)
         state["last_telegram_slot"] = slot_key
