@@ -2,7 +2,7 @@ name: WIRP Live & Telegram Photo
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "*/1 * * * *"
     - cron: "30 12 * * *"
     - cron: "30 20 * * *"
   workflow_dispatch:
