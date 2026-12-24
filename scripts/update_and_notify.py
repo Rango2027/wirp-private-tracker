@@ -14,6 +14,7 @@ import yfinance as yf
 TEHRAN_TZ = pytz.timezone("Asia/Tehran")
 STATE_PATH = "docs/data/state.json"
 
+# در صورت نیاز تیکرها را با قراردادهای فعال خودت تنظیم کن
 CONTRACTS: List[Tuple[str, str]] = [
     ("ZQ=F", "FRONT"),
     ("ZQH27.CBT", "MAR 27"),
@@ -27,14 +28,11 @@ CONTRACTS: List[Tuple[str, str]] = [
 
 
 def fetch_close_series(ticker: str) -> List[float]:
-    try:
-        hist = yf.Ticker(ticker).history(period="6mo", interval="1d")
-        if hist is None or hist.empty or "Close" not in hist:
-            return []
-        closes = hist["Close"].dropna().astype(float).tolist()
-        return [100.0 - c for c in closes]
-    except Exception:
+    hist = yf.Ticker(ticker).history(period="6mo", interval="1d")
+    if hist is None or hist.empty or "Close" not in hist:
         return []
+    closes = hist["Close"].dropna().astype(float).tolist()
+    return [100.0 - c for c in closes]
 
 
 def pick_lookback(series: List[float], days_back: int) -> Optional[float]:
@@ -66,8 +64,15 @@ def build_payload() -> Tuple[Dict, str]:
         labels.append(label)
 
         if not series:
-            for arr in (live_vals, d1_vals, w1_vals, m1_vals, m3_vals, bps_1d, bps_1w, bps_1m, bps_3m):
-                arr.append(None)
+            live_vals.append(None)
+            d1_vals.append(None)
+            w1_vals.append(None)
+            m1_vals.append(None)
+            m3_vals.append(None)
+            bps_1d.append(None)
+            bps_1w.append(None)
+            bps_1m.append(None)
+            bps_3m.append(None)
             continue
 
         live = round(series[-1], 3)
