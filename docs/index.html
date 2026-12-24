@@ -35,8 +35,9 @@
     .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 10px; }
     .chip {
       display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
-      border: 1px solid #333; background: #101010; font-size: 10px; font-weight: 700; cursor: pointer;
+      border: 1px solid #333; background: #101010; font-size: 10px; font-weight: 700; cursor: pointer; user-select: none;
     }
+    .chip.selected { box-shadow: inset 0 0 0 1px var(--yellow); background: #1a180d; }
     .dot { width: 7px; height: 7px; display: inline-block; }
     .inspector { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); }
     @media (min-width: 640px) { .inspector { grid-template-columns: repeat(4, 1fr); } }
@@ -46,11 +47,15 @@
     .yellow { color: var(--yellow); } .pos { color: var(--green); } .neg { color: var(--red); }
     .chart-box { position: relative; height: 345px; padding: 8px 10px 6px; }
     .bps-head {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 14px;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
       padding: 6px 10px 0; font-size: 10px; font-weight: 700;
     }
-    .bps-item { display: inline-flex; align-items: center; gap: 5px; }
-    .bps-swatch { width: 22px; height: 9px; display: inline-block; }
+    .bps-item {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+      border: 1px solid #333; background: #101010; cursor: pointer; user-select: none;
+    }
+    .bps-item.selected { box-shadow: inset 0 0 0 1px var(--yellow); background: #1a180d; }
+    .bps-swatch { width: 18px; height: 8px; display: inline-block; }
     .chart-box-sm { position: relative; height: 175px; padding: 4px 10px 8px; }
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: collapse; font-size: 11px; }
@@ -111,6 +116,9 @@
     let state = null;
     let sourceLabel = "";
     const visibilityMap = { LIVE: true, "1D": true, "1W": true, "1M": true, "3M": true };
+    const bpsVisibilityMap = { "1D": true, "1W": true, "1M": true, "3M": true };
+    let selectedCurve = null;
+    let selectedBps = null;
     const bpsPalette = { "1D": "#00BFFF", "1W": "#00E676", "1M": "#C792EA", "3M": "#FF5370" };
 
     const curveChart = new Chart(document.getElementById("curveChart"), {
@@ -202,14 +210,46 @@
       el3m.className = "ins-val " + ((b3m ?? 0) >= 0 ? "pos" : "neg");
     }
 
+    function soloSelectMap(map, keys, activeKey, currentSelected) {
+      if (currentSelected === activeKey) {
+        keys.forEach(k => map[k] = true);
+        return null;
+      }
+      keys.forEach(k => map[k] = (k === activeKey));
+      return activeKey;
+    }
+
     function renderBpsLegend() {
       const keys = ["1D", "1W", "1M", "3M"];
-      document.getElementById("bpsLegend").innerHTML = keys.map(k => `
-        <span class="bps-item" style="color:${bpsPalette[k]}">
-          <span class="bps-swatch" style="background:${bpsPalette[k]}"></span>
-          <span>LIVE - ${k} (bps)</span>
-        </span>
-      `).join("");
+      const container = document.getElementById("bpsLegend");
+      container.innerHTML = "";
+
+      keys.forEach(k => {
+        const vis = !!bpsVisibilityMap[k];
+        const isSel = selectedBps === k;
+        const el = document.createElement("div");
+        el.className = "bps-item" + (isSel ? " selected" : "");
+        el.style.color = bpsPalette[k];
+        el.style.opacity = vis ? "1" : "0.35";
+        el.style.borderColor = vis ? bpsPalette[k] : "#333";
+        el.title = "Click: toggle | Double-click or Shift+Click: select only";
+        el.innerHTML = `<span class="bps-swatch" style="background:${bpsPalette[k]}"></span><span>LIVE - ${k} (bps)</span>`;
+
+        el.onclick = (e) => {
+          if (e.shiftKey) {
+            selectedBps = soloSelectMap(bpsVisibilityMap, keys, k, selectedBps);
+          } else {
+            bpsVisibilityMap[k] = !bpsVisibilityMap[k];
+            if (selectedBps && !bpsVisibilityMap[selectedBps]) selectedBps = null;
+          }
+          render();
+        };
+        el.ondblclick = () => {
+          selectedBps = soloSelectMap(bpsVisibilityMap, keys, k, selectedBps);
+          render();
+        };
+        container.appendChild(el);
+      });
     }
 
     function render() {
@@ -229,18 +269,22 @@
         `FORMULA: 100 - ZQ Close | UPD: <strong>${updRaw}</strong>${srcPart}`;
 
       const dates = meta.curve_dates || {};
+      const curves = state.curves || [];
       curveChart.data.labels = state.labels || [];
-      curveChart.data.datasets = (state.curves || []).map((c, i) => ({
-        label: c.name,
-        data: c.values,
-        hidden: !visibilityMap[c.short],
-        borderColor: c.color,
-        backgroundColor: c.color,
-        borderWidth: i === 0 ? 2.6 : 1.8,
-        pointRadius: i === 0 ? 3.2 : 2.5,
-        tension: 0.14,
-        spanGaps: true
-      }));
+      curveChart.data.datasets = curves.map((c, i) => {
+        const isSel = selectedCurve === c.short;
+        return {
+          label: c.name,
+          data: c.values,
+          hidden: !visibilityMap[c.short],
+          borderColor: c.color,
+          backgroundColor: c.color,
+          borderWidth: isSel ? 3.8 : (i === 0 ? 2.6 : 1.8),
+          pointRadius: isSel ? 4.5 : (i === 0 ? 3.2 : 2.5),
+          tension: 0.14,
+          spanGaps: true
+        };
+      });
       curveChart.update("none");
 
       const bpsKeys = ["1D", "1W", "1M", "3M"];
@@ -248,9 +292,10 @@
       bpsChart.data.datasets = bpsKeys.map(k => ({
         label: `LIVE - ${k} (bps)`,
         data: state.bps?.[k] || [],
+        hidden: !bpsVisibilityMap[k],
         backgroundColor: bpsPalette[k],
-        borderColor: bpsPalette[k],
-        borderWidth: 0,
+        borderColor: selectedBps === k ? "#FFD600" : bpsPalette[k],
+        borderWidth: selectedBps === k ? 1.5 : 0,
         barPercentage: 0.92,
         categoryPercentage: 0.72
       }));
@@ -259,25 +304,41 @@
 
       const chips = document.getElementById("chips");
       chips.innerHTML = "";
-      (state.curves || []).forEach(c => {
+      const curveKeys = curves.map(c => c.short);
+      curves.forEach(c => {
         const vis = !!visibilityMap[c.short];
+        const isSel = selectedCurve === c.short;
         const dateSuffix = dates[c.short] ? ` (${dates[c.short]})` : extractDateTag(meta.updated_utc);
         const el = document.createElement("div");
-        el.className = "chip";
+        el.className = "chip" + (isSel ? " selected" : "");
         el.style.opacity = vis ? "1" : "0.35";
         el.style.borderColor = vis ? c.color : "#333";
+        el.title = "Click: toggle | Double-click or Shift+Click: select only";
         el.innerHTML = `<span class="dot" style="background:${c.color}"></span><span>${c.name}${dateSuffix}</span>`;
-        el.onclick = () => { visibilityMap[c.short] = !visibilityMap[c.short]; render(); };
+
+        el.onclick = (e) => {
+          if (e.shiftKey) {
+            selectedCurve = soloSelectMap(visibilityMap, curveKeys, c.short, selectedCurve);
+          } else {
+            visibilityMap[c.short] = !visibilityMap[c.short];
+            if (selectedCurve && !visibilityMap[selectedCurve]) selectedCurve = null;
+          }
+          render();
+        };
+        el.ondblclick = () => {
+          selectedCurve = soloSelectMap(visibilityMap, curveKeys, c.short, selectedCurve);
+          render();
+        };
         chips.appendChild(el);
       });
 
       document.getElementById("thead").innerHTML =
         `<th>CONTRACT</th>` +
-        (state.curves || []).map(c => `<th>${c.short} (%)</th>`).join("") +
+        curves.map(c => `<th>${c.short} (%)</th>`).join("") +
         `<th>1D bps</th><th>1W bps</th><th>1M bps</th><th>3M bps</th>`;
 
       document.getElementById("tbody").innerHTML = (state.labels || []).map((lbl, i) => {
-        const rateCells = (state.curves || []).map(c => `<td>${fmtRate(c.values?.[i])}</td>`).join("");
+        const rateCells = curves.map(c => `<td>${fmtRate(c.values?.[i])}</td>`).join("");
         const bpsCells = bpsKeys.map(k => {
           const val = state.bps?.[k]?.[i];
           const cls = (val === null || val === undefined) ? "" : (val >= 0 ? "pos" : "neg");
@@ -315,8 +376,13 @@
     document.getElementById("refreshBtn").onclick = loadLatest;
     document.getElementById("resetZoom").onclick = () => curveChart.resetZoom();
     document.getElementById("toggleAll").onclick = () => {
-      const allVis = Object.values(visibilityMap).every(Boolean);
-      Object.keys(visibilityMap).forEach(k => visibilityMap[k] = !allVis);
+      const curveAllVis = Object.values(visibilityMap).every(Boolean);
+      const bpsAllVis = Object.values(bpsVisibilityMap).every(Boolean);
+      const nextVis = !(curveAllVis && bpsAllVis);
+      Object.keys(visibilityMap).forEach(k => visibilityMap[k] = nextVis);
+      Object.keys(bpsVisibilityMap).forEach(k => bpsVisibilityMap[k] = nextVis);
+      selectedCurve = null;
+      selectedBps = null;
       render();
     };
 
