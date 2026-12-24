@@ -194,7 +194,7 @@
       } catch (_) {
         try {
           state = await fetchJson(LOCAL_JSON_URL);
-          render("LOCAL");
+          render("NETLIFY-LOCAL");
         } catch (e) {
           document.getElementById("meta").textContent = `FETCH ERROR: ${e.message}`;
         }
